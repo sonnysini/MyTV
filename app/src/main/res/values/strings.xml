@@ -166,12 +166,14 @@
     <string name="player_audio">Audio</string>
     <string name="player_quality">Quality</string>
     <string name="player_aspect">Aspect</string>
+    <string name="player_options">Options</string>
     <string name="player_record">Record</string>
     <string name="player_pop_out">Pop out</string>
     <string name="player_open_external">Open in another player</string>
     <string name="player_no_external">No other video player installed</string>
     <string name="player_last">Last</string>
     <string name="player_groups">Groups</string>
+    <string name="player_side_count">%1$s · %2$d channels</string>
     <string name="live_favourite_add">Add to favourites</string>
     <string name="live_favourite_remove">Remove from favourites</string>
     <string name="player_quality_standard">Standard</string>
@@ -752,6 +754,7 @@
     <string name="stream_info_playback">Playback</string>
     <string name="stream_info_net_section">Network</string>
     <string name="player_channel_unavailable">Channel not available</string>
+    <string name="player_unavailable">Not available</string>
     <string name="player_channel_unavailable_hint">OK to try again · ↑/↓ to change channel</string>
     <string name="settings_grouping_title">Channel grouping</string>
     <string name="settings_grouping_subtitle">Merge duplicate channels, undo merges</string>

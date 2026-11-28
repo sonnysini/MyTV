@@ -358,6 +358,17 @@ fun PlayerScreen(
         onSelectCategory = channels::selectCategory,
         onSelectFavourites = channels::selectFavourites,
     )
+    // The groups as the home lists them: the tab open there (★, Italy, Football… All), its groups.
+    val liveTabs by channels.liveTabs.collectAsStateWithLifecycle()
+    val liveTab by channels.selectedTab.collectAsStateWithLifecycle()
+    val tabEntries = app.opentv.ui.channels.rememberTabEntries(liveTabs, liveTab, browseCategory, browseFavourites) {
+        channels.selectCategory(it)
+    }
+    val sideEntries = when (liveTab) {
+        ChannelsViewModel.LAST_GROUP_ALL -> groupEntries
+        ChannelsViewModel.LAST_GROUP_FAVOURITES -> groupEntries.takeWhile { it.key != "all" }
+        else -> tabEntries ?: groupEntries
+    }
     val logoSource = LocalLogoSource.current
     val logoPack = LocalLogoPack.current
     fun canBrowse() = queue.isNotEmpty() || browseRows.isNotEmpty() || groupEntries.isNotEmpty()
@@ -1051,29 +1062,12 @@ fun PlayerScreen(
                 }
             }
 
-            is PlayerController.State.Error -> {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.85f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(48.dp),
-                    ) {
-                        Text(current.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            current.message,
-                            color = Color.White.copy(alpha = 0.85f),
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(24.dp))
-                        Button(onClick = { controller.retry() }) { Text(stringResource(R.string.common_try_again)) }
-                    }
-                }
-            }
+            is PlayerController.State.Error -> app.opentv.ui.PlayerError(
+                kicker = current.title,
+                title = stringResource(R.string.player_channel_unavailable),
+                message = current.message,
+                onRetry = { controller.retry() },
+            )
 
             else -> Unit
         }
@@ -1139,25 +1133,6 @@ fun PlayerScreen(
                     )
                     .padding(start = 28.dp, end = 28.dp, top = 94.dp, bottom = 16.dp),
             ) {
-                // The open picker sits above the transport row.
-                if (panel != Panel.NONE) {
-                    OptionPanel(
-                        panel = panel,
-                        controller = controller,
-                        settings = settings,
-                        tracks = tracks,
-                        variants = variants,
-                        currentId = currentId,
-                        resizeMode = resizeMode,
-                        onResize = { resizeMode = it; settings.setPlayerResizeMode(it) },
-                        onTune = { pickByHand(it) },
-                        variantName = { variantName(it) },
-                        firstFocus = panelFocus,
-                        onDone = { panel = Panel.NONE; interaction++ },
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
-
                 // The channel and what's on take two lines, whatever the logo's shape; the guide below
                 // starts at the left edge.
                 val logoUrl = (variants.firstOrNull { it.id == currentId }?.shownLogo() ?: listedChannel?.shownLogo())
@@ -1337,32 +1312,43 @@ fun PlayerScreen(
             )
         }
 
-        // Left-side transparent menu — d-pad Left opens the current group's channels with what's
-        // on now; LEFT again slides the groups in, in their place, to browse another one.
-        AnimatedVisibility(
-            visible = channelListVisible && !inPip,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            AnimatedContent(
-                targetState = sideGroups,
-                transitionSpec = {
-                    // Groups come in from the left, channels from the right.
-                    val dir = if (targetState) -1 else 1
-                    (slideInHorizontally { it * dir } + fadeIn()) togetherWith (slideOutHorizontally { -it * dir } + fadeOut())
-                },
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(SIDE_MENU_WIDTH)
-                    .background(Color.Black.copy(alpha = 0.74f))
-                    .clipToBounds(),
-                label = "sideMenu",
-            ) { showGroups ->
-                if (showGroups) {
+        // Options: one panel down the right, its sections Quality, Audio, Subtitles, Picture; the
+        // focus on the choice in force of the section whose button opened it.
+        if (panel != Panel.NONE && controlsVisible && !inPip) {
+            OptionPanel(
+                panel = panel,
+                controller = controller,
+                settings = settings,
+                tracks = tracks,
+                variants = variants,
+                currentId = currentId,
+                resizeMode = resizeMode,
+                onResize = { resizeMode = it; settings.setPlayerResizeMode(it) },
+                onTune = { pickByHand(it) },
+                variantName = { variantName(it) },
+                kicker = channelTitle,
+                firstFocus = panelFocus,
+                onDone = { panel = Panel.NONE; interaction++ },
+            )
+        }
+
+        // The channel list down the left — d-pad Left opens the current group's channels with
+        // what's on now; LEFT again turns it into the groups (the home's tabs on top, the open
+        // tab's groups under them), RIGHT back to the channels. The side menu's twin, as every panel.
+        if (channelListVisible && !inPip) {
+            val tabName = app.opentv.ui.channels.tabLabel(liveTab)
+            if (sideGroups) {
+                Box(Modifier.fillMaxSize().onFocusChanged { groupsHaveFocus = it.hasFocus }) {
                     SideGroups(
-                        modifier = Modifier.onFocusChanged { groupsHaveFocus = it.hasFocus },
-                        entries = groupEntries,
+                        tabs = buildList {
+                            add(ChannelsViewModel.LAST_GROUP_FAVOURITES)
+                            app.opentv.ui.LiveMacros.TABS.filter { it in liveTabs.keys }.forEach { add(it.name) }
+                            add(ChannelsViewModel.LAST_GROUP_ALL)
+                        },
+                        tab = liveTab,
+                        onTab = channels::selectTab,
+                        title = tabName,
+                        entries = sideEntries,
                         focusRequester = groupFocus,
                         onPick = { entry ->
                             if (!entry.selected) {
@@ -1373,30 +1359,31 @@ fun PlayerScreen(
                         },
                         onRight = { sideGroups = false },
                     )
-                } else {
-                    val playingIndex = browseRows.indexOfFirst { row ->
-                        row.variants.any { it.id == listedId || it.id == currentId }
-                    }
-                    val title = groupEntries.firstOrNull { it.selected }?.label
-                        ?: stringResource(R.string.common_channels)
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .onFocusChanged { channelsHaveFocus = it.hasFocus }
-                            .padding(vertical = 16.dp),
-                    ) {
-                        Text(
-                            "◀  $title",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        Spacer(Modifier.height(8.dp))
+                }
+            } else {
+                val playingIndex = browseRows.indexOfFirst { row ->
+                    row.variants.any { it.id == listedId || it.id == currentId }
+                }
+                val title = sideEntries.firstOrNull { it.selected }?.label
+                    ?: groupEntries.firstOrNull { it.selected }?.label
+                    ?: stringResource(R.string.common_channels)
+                val count = if (browseRows.isNotEmpty()) browseRows.size else queue.size
+                val start = if (browseRows.isNotEmpty()) playingIndex.coerceAtLeast(0) else queueIndex().coerceAtLeast(0)
+                val listState = rememberLazyListState()
+                LaunchedEffect(browseRows.isNotEmpty(), browseRows) {
+                    runCatching { listState.scrollToItem((start - 3).coerceAtLeast(0)) }
+                }
+                Box(Modifier.fillMaxSize().onFocusChanged { channelsHaveFocus = it.hasFocus }) {
+                    app.opentv.ui.ActionPanel(
+                        kicker = stringResource(R.string.player_side_count, tabName, count),
+                        title = title,
+                        onDismiss = null,
+                        side = app.opentv.ui.PanelSide.START,
+                        listState = listState,
+                    ) { _ ->
                         // A quick "jump back to the channel you just left" pin, TiviMate-style.
                         val last = previousChannel
-                        if (last != null && last.id != listedId) {
+                        if (last != null && last.id != listedId) item(key = "last") {
                             val lastRow = browseRows.firstOrNull { row -> row.variants.any { it.id == last.id } }
                             ChannelListRow(
                                 name = last.shownName,
@@ -1412,64 +1399,51 @@ fun PlayerScreen(
                                     channelListVisible = false
                                 },
                             )
-                            Spacer(Modifier.height(4.dp))
                         }
                         when {
-                            awaitingRows != null -> Box(
-                                Modifier.fillMaxSize().focusRequester(listFocus).focusable(),
-                                contentAlignment = Alignment.Center,
-                            ) { CircularProgressIndicator() }
-                            browseRows.isNotEmpty() -> {
-                                val start = playingIndex.coerceAtLeast(0)
-                                val listState = rememberLazyListState()
-                                LaunchedEffect(browseRows) { runCatching { listState.scrollToItem((start - 3).coerceAtLeast(0)) } }
-                                LazyColumn(state = listState) {
-                                    itemsIndexed(browseRows, key = { _, row -> row.key }) { index, row ->
-                                        ChannelListRow(
-                                            name = row.primary.shownName,
-                                            logoUrl = row.primary.shownLogo(),
-                                            now = row.onAt(clock),
-                                            nowMillis = clock,
-                                            playing = index == playingIndex,
-                                            focusRequester = if (index == start) listFocus else null,
-                                            onLeft = { sideGroups = true },
-                                            onClick = {
-                                                // Zapping now runs through the group this channel came from.
-                                                queue = browseRows.map {
-                                                    PlaybackQueue.Item(it.primary.id, it.primary.shownName, it.primary.logo(logoSource, logoPack), it.primary.number)
-                                                }
-                                                PlaybackQueue.items = queue
-                                                channels.markGroupWatched()
-                                                playChannelId(row.primary.id)
-                                                channelListVisible = false
-                                            },
-                                        )
-                                    }
-                                }
+                            awaitingRows != null -> item(key = "wait") {
+                                Box(
+                                    Modifier.fillMaxWidth().height(120.dp).focusRequester(listFocus).focusable(),
+                                    contentAlignment = Alignment.Center,
+                                ) { CircularProgressIndicator() }
+                            }
+                            browseRows.isNotEmpty() -> itemsIndexed(browseRows, key = { _, row -> row.key }) { index, row ->
+                                ChannelListRow(
+                                    name = row.primary.shownName,
+                                    logoUrl = row.primary.shownLogo(),
+                                    now = row.onAt(clock),
+                                    nowMillis = clock,
+                                    playing = index == playingIndex,
+                                    focusRequester = if (index == start) listFocus else null,
+                                    onLeft = { sideGroups = true },
+                                    onClick = {
+                                        // Zapping now runs through the group this channel came from.
+                                        queue = browseRows.map {
+                                            PlaybackQueue.Item(it.primary.id, it.primary.shownName, it.primary.logo(logoSource, logoPack), it.primary.number)
+                                        }
+                                        PlaybackQueue.items = queue
+                                        channels.markGroupWatched()
+                                        playChannelId(row.primary.id)
+                                        channelListVisible = false
+                                    },
+                                )
                             }
                             // The guide's list isn't in yet (straight into the player at start-up):
                             // the snapshot this player opened with, without the guide.
-                            else -> {
-                                val currentIndex = queueIndex().coerceAtLeast(0)
-                                val listState = rememberLazyListState()
-                                LaunchedEffect(Unit) { runCatching { listState.scrollToItem(currentIndex) } }
-                                LazyColumn(state = listState) {
-                                    itemsIndexed(queue, key = { _, item -> item.id }) { index, item ->
-                                        ChannelListRow(
-                                            name = item.name,
-                                            logoUrl = item.logoUrl,
-                                            now = null,
-                                            nowMillis = clock,
-                                            playing = index == currentIndex,
-                                            focusRequester = if (index == currentIndex) listFocus else null,
-                                            onLeft = { sideGroups = true },
-                                            onClick = {
-                                                playChannelId(item.id)
-                                                channelListVisible = false
-                                            },
-                                        )
-                                    }
-                                }
+                            else -> itemsIndexed(queue, key = { _, item -> item.id }) { index, item ->
+                                ChannelListRow(
+                                    name = item.name,
+                                    logoUrl = item.logoUrl,
+                                    now = null,
+                                    nowMillis = clock,
+                                    playing = index == start,
+                                    focusRequester = if (index == start) listFocus else null,
+                                    onLeft = { sideGroups = true },
+                                    onClick = {
+                                        playChannelId(item.id)
+                                        channelListVisible = false
+                                    },
+                                )
                             }
                         }
                     }
@@ -1886,38 +1860,39 @@ private fun ChannelListRow(
     leadingLabel: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val bg = when {
-        focused -> focusVeil(Color.Transparent)
-        else -> Color.Transparent
-    }
-    // The channel playing: the accent on its name, as the open page in the menu.
-    val fg = if (focused || playing) MaterialTheme.colorScheme.primary else Color.White
+    val scheme = MaterialTheme.colorScheme
+    // The channel playing: a teal dot and its name in teal, as the choice in force in every panel.
+    val fg = if (focused || playing) scheme.primary else scheme.onSurface
+    val faint = if (focused) scheme.primary else scheme.onSurfaceVariant
     Row(
         Modifier
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
             .onPreviewKeyEvent { e ->
-                if (focused && e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onLeft(); true } else false
+                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionLeft) { onLeft(); true } else false
             }
-            .focusLift(focused)
-            .background(bg)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) focusVeil(Color.Transparent) else Color.Transparent)
+            .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 11.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // No channel number (the provider's jump about): its room goes to the logo.
         AsyncImage(
             model = logoUrl,
             contentDescription = null,
-            modifier = Modifier.size(width = 64.dp, height = 32.dp).clip(RoundedCornerShape(4.dp)),
+            modifier = Modifier.size(width = 56.dp, height = 28.dp).clip(RoundedCornerShape(4.dp)),
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (playing) {
+                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
+                    Spacer(Modifier.width(7.dp))
+                }
                 Text(
                     name,
-                    style = MaterialTheme.typography.titleSmall,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = fg,
                     maxLines = 1,
@@ -1926,115 +1901,89 @@ private fun ChannelListRow(
                 )
                 if (leadingLabel != null) {
                     Spacer(Modifier.width(8.dp))
-                    Text(leadingLabel, style = MaterialTheme.typography.labelMedium, color = fg.copy(alpha = 0.7f), maxLines = 1)
+                    Text(
+                        leadingLabel.uppercase(),
+                        color = faint,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        maxLines = 1,
+                    )
                 }
             }
             if (now != null) {
                 Text(
-                    now.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = fg.copy(alpha = 0.8f),
+                    "${clockText(now.startUtcMillis)}–${clockText(now.endUtcMillis)} · ${now.title}",
+                    fontSize = 11.sp,
+                    color = faint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${clockText(now.startUtcMillis)}–${clockText(now.endUtcMillis)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = fg.copy(alpha = 0.6f),
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(scheme.surfaceVariant),
+                ) {
                     Box(
                         Modifier
-                            .weight(1f)
+                            .fillMaxWidth(now.progressAt(nowMillis).coerceIn(0f, 1f))
                             .height(3.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(fg.copy(alpha = 0.2f)),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(now.progressAt(nowMillis).coerceIn(0f, 1f))
-                                .height(3.dp)
-                                .background(if (focused) fg else MaterialTheme.colorScheme.primary),
-                        )
-                    }
+                            .background(scheme.primary),
+                    )
                 }
             }
         }
     }
 }
 
-/** The side menu's groups, in the channels' place: OK or RIGHT on the current one goes back to its channels. */
+/**
+ * The side menu's groups, in the channels' place: the home's tabs as chips on top (the open one in
+ * teal), the open tab's groups under them. OK on a group shows its channels; RIGHT goes back.
+ */
 @Composable
 private fun SideGroups(
-    modifier: Modifier,
+    tabs: List<String>,
+    tab: String,
+    onTab: (String) -> Unit,
+    title: String,
     entries: List<LiveGroupEntry>,
     focusRequester: FocusRequester,
     onPick: (LiveGroupEntry) -> Unit,
     onRight: () -> Unit,
 ) {
     val selectedIndex = entries.indexOfFirst { it.selected }.coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
-    Column(modifier.fillMaxSize().padding(vertical = 16.dp)) {
-        Text(
-            stringResource(R.string.player_groups),
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = 0.7f),
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(state = listState) {
-            itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
-                Column {
-                    entry.section?.let {
-                        Text(
-                            it.uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp),
-                        )
-                    }
-                    var focused by remember { mutableStateOf(false) }
-                    val fg = if (focused || entry.selected) MaterialTheme.colorScheme.primary else Color.White
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(if (index == selectedIndex) Modifier.focusRequester(focusRequester) else Modifier)
-                            .onFocusChanged { focused = it.isFocused }
-                            .onPreviewKeyEvent { e ->
-                                if (focused && e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { onRight(); true } else false
-                            }
-                            .focusLift(focused)
-                            .background(
-                                when {
-                                    focused -> focusVeil(Color.Transparent)
-                                    else -> Color.Transparent
-                                },
-                            )
-                            .clickable(interactionSource = null, indication = null) { onPick(entry) }
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GroupBadgeSlot(entry.badge, entry.label, initialsIfBlank = false, modifier = Modifier.size(width = 64.dp, height = 32.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            entry.label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (entry.selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = fg,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        entry.count?.let {
-                            Spacer(Modifier.width(8.dp))
-                            Text("$it", style = MaterialTheme.typography.labelLarge, color = fg.copy(alpha = 0.6f), maxLines = 1)
-                        }
-                    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(tab, entries.size) { runCatching { listState.scrollToItem((selectedIndex - 2).coerceAtLeast(0)) } }
+    app.opentv.ui.ActionPanel(
+        kicker = stringResource(R.string.player_groups),
+        title = title,
+        onDismiss = null,
+        side = app.opentv.ui.PanelSide.START,
+        listState = listState,
+    ) { _ ->
+        item(key = "tabs") {
+            app.opentv.ui.ActionChips {
+                tabs.forEach { key ->
+                    app.opentv.ui.ActionChip(app.opentv.ui.channels.tabLabel(key), selected = key == tab) { onTab(key) }
                 }
             }
+        }
+        itemsIndexed(entries, key = { _, e -> e.key }) { index, entry ->
+            if (entry.section != null) app.opentv.ui.ActionLabel(entry.section)
+            app.opentv.ui.ActionRow(
+                listOfNotNull(entry.kicker, entry.label).joinToString(" "),
+                Modifier
+                    .then(if (index == selectedIndex) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) { onRight(); true } else false
+                    },
+                selected = entry.selected,
+                badge = entry.count?.toString(),
+            ) { onPick(entry) }
         }
     }
 }
@@ -2054,6 +2003,7 @@ private fun OptionPanel(
     onResize: (Int) -> Unit,
     onTune: (Channel) -> Unit,
     variantName: (Channel) -> String,
+    kicker: String,
     firstFocus: FocusRequester,
     onDone: () -> Unit,
 ) {
@@ -2062,13 +2012,13 @@ private fun OptionPanel(
     val fitLabel = stringResource(R.string.player_aspect_fit)
     val fillLabel = stringResource(R.string.player_aspect_fill)
     val stretchLabel = stringResource(R.string.player_aspect_stretch)
-    val options: List<Option> = when (panel) {
-        Panel.SUBTITLES -> buildSubtitleOptions(controller, settings, tracks, offLabel, onDone)
-        Panel.AUDIO -> buildAudioOptions(controller, tracks, onDone)
-        Panel.QUALITY -> variants.map { v ->
+    val sections: List<Pair<Panel, List<Option>>> = listOfNotNull(
+        (Panel.QUALITY to variants.map { v ->
             Option(if (v.qualityLabel.isEmpty()) standardLabel else variantName(v), v.id == currentId) { onTune(v); onDone() }
-        }
-        Panel.ASPECT -> listOf(
+        }).takeIf { variants.size > 1 },
+        Panel.AUDIO to buildAudioOptions(controller, tracks, onDone),
+        Panel.SUBTITLES to buildSubtitleOptions(controller, settings, tracks, offLabel, onDone),
+        Panel.ASPECT to listOf(
             Option(fitLabel, resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FIT) {
                 onResize(AspectRatioFrameLayout.RESIZE_MODE_FIT); onDone()
             },
@@ -2078,58 +2028,71 @@ private fun OptionPanel(
             Option(stretchLabel, resizeMode == AspectRatioFrameLayout.RESIZE_MODE_FILL) {
                 onResize(AspectRatioFrameLayout.RESIZE_MODE_FILL); onDone()
             },
-        )
-        Panel.NONE -> emptyList()
+        ),
+    )
+    val sectionTitle = @Composable { p: Panel ->
+        when (p) {
+            Panel.SUBTITLES -> stringResource(R.string.player_subtitles)
+            Panel.AUDIO -> stringResource(R.string.player_audio)
+            Panel.QUALITY -> stringResource(R.string.player_quality)
+            Panel.ASPECT -> stringResource(R.string.player_aspect)
+            Panel.NONE -> ""
+        }
+    }
+    // Where the focus goes: the choice in force of the section that was opened, else its first row.
+    // Its place in the list (each section is a label, then its rows) to scroll it into view.
+    var at = 0
+    var target = -1
+    var targetSection = -1
+    val targetRow = sections.indexOfFirst { it.first == panel }.let { si ->
+        if (si < 0) -1 else sections[si].second.indexOfFirst { it.selected }.coerceAtLeast(0)
+    }
+    sections.forEachIndexed { si, (p, options) ->
+        if (p == panel) {
+            targetSection = si
+            target = at + 1 + targetRow
+        }
+        at += 1 + options.size.coerceAtLeast(1)
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(panel, target) {
+        if (target >= 0) {
+            runCatching { listState.scrollToItem((target - 2).coerceAtLeast(0)) }
+            delay(40)
+            runCatching { firstFocus.requestFocus() }
+        }
     }
 
-    val title = when (panel) {
-        Panel.SUBTITLES -> stringResource(R.string.player_subtitles)
-        Panel.AUDIO -> stringResource(R.string.player_audio)
-        Panel.QUALITY -> stringResource(R.string.player_quality)
-        Panel.ASPECT -> stringResource(R.string.player_aspect_ratio_title)
-        Panel.NONE -> ""
-    }
-
-    // Opened by holding OK on Quality, the same press keeps repeating into the list once focus lands
-    // here, and its release would pick the first row. Ignore OK until a fresh press.
-    var armed by remember(panel) { mutableStateOf(false) }
-    Column(
-        Modifier
-            // The options are a vertical list: left/right mean nothing here, and without this they
-            // let focus escape sideways onto the bar (right from Quality landed on Record).
-            .onPreviewKeyEvent { e ->
-                val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
-                when {
-                    e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> true
-                    armed || !ok -> false
-                    e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 -> { armed = true; false }
-                    e.type == KeyEventType.KeyUp -> { armed = true; true }
-                    else -> true
-                }
-            }
-            .widthIn(max = 460.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.Black.copy(alpha = 0.92f))
-            .padding(16.dp),
+    // A list up and down: left/right mean nothing here, and would let focus escape onto the bar.
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+        },
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.7f))
-        Spacer(Modifier.height(8.dp))
-        Column(
-            Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (options.isEmpty()) {
-                Text(stringResource(R.string.player_none_available), color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(8.dp))
-            }
-            // Quality lands on the source on air, so ☰ and up/down carry on from there.
-            val focusIndex = if (panel == Panel.QUALITY) options.indexOfFirst { it.selected }.coerceAtLeast(0) else 0
-            options.forEachIndexed { index, option ->
-                OptionRow(
-                    label = option.label,
-                    selected = option.selected,
-                    onClick = option.onClick,
-                    focusRequester = if (index == focusIndex) firstFocus else null,
-                )
+        app.opentv.ui.ActionPanel(
+            kicker = kicker,
+            title = stringResource(R.string.player_options),
+            onDismiss = null,
+            listState = listState,
+        ) { _ ->
+            sections.forEachIndexed { si, (p, options) ->
+                item(key = "label:$p") { app.opentv.ui.ActionLabel(sectionTitle(p)) }
+                if (options.isEmpty()) item(key = "none:$p") {
+                    Text(
+                        stringResource(R.string.player_none_available),
+                        Modifier.padding(start = 11.dp, bottom = 6.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                    )
+                }
+                itemsIndexed(options, key = { i, _ -> "$p:$i" }) { i, option ->
+                    app.opentv.ui.ActionRow(
+                        option.label,
+                        if (si == targetSection && i == targetRow) Modifier.focusRequester(firstFocus) else Modifier,
+                        selected = option.selected,
+                        onClick = option.onClick,
+                    )
+                }
             }
         }
     }
@@ -2194,35 +2157,6 @@ private fun trackLabel(label: String?, language: String?, index: Int): String {
         return runCatching { Locale(language).displayLanguage.ifBlank { language } }.getOrDefault(language)
     }
     return AppText.get(R.string.track_n, index + 1)
-}
-
-@Composable
-private fun OptionRow(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    focusRequester: FocusRequester?,
-) {
-    var focused by remember { mutableStateOf(false) }
-    val bg = if (focused) focusVeil(Color.White.copy(alpha = 0.08f)) else Color.White.copy(alpha = 0.08f)
-    val fg = if (focused) MaterialTheme.colorScheme.primary else Color.White
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .focusLift(focused)
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = fg, modifier = Modifier.weight(1f))
-        if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.common_selected), tint = fg)
-        }
-    }
 }
 
 /**
@@ -2311,7 +2245,6 @@ private fun BarChip(
 
 private const val EPG_RETRY_MILLIS = 5 * 60_000L
 // The side menu: narrow enough to leave most of the picture showing.
-private val SIDE_MENU_WIDTH = 360.dp
 // How long a picked group may take to bring its channels before the menu stops waiting.
 private const val GROUP_LOAD_TIMEOUT_MILLIS = 5_000L
 private const val NUMBER_ENTRY_TIMEOUT_MILLIS = 2_000L

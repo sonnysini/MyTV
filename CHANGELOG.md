@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.68.0 — 28 November 2026
+
+- **The player's options in one panel.** Quality, Audio, Subtitles and Picture are sections of one
+  panel down the right, the choice in force in teal with a ✓; the focus lands on what the button
+  pressed is about (Quality on the feed on air, ♪ on the audio track playing). The films' player
+  has the same panel for audio and subtitles.
+- **The channel list is a panel down the left.** Kicker "tab · N channels", the group as the
+  title, each channel with its logo, the times and what's on and a progress bar; a teal dot on the
+  one playing. LEFT again turns it into the groups: the home's tabs as chips on top, the open tab's
+  groups under them, so the groups and their counts are the home's.
+- **Errors read like the rest.** A stream that won't play says what it is small on top, "Channel
+  not available" in big letters, why, and "↻ Try again" as the home's buttons.
+
 ## 0.67.0 — 28 November 2026
 
 - **One kind of panel.** Every side panel is now the side menu's twin: solid, off the screen's
