@@ -155,7 +155,8 @@ internal fun ResumeSourcePanel(
             ActionRow(
                 src.label,
                 Modifier.startFocus(first, on = i == start),
-                icon = if (src.current) R.drawable.ic_act_check else R.drawable.ic_act_play,
+                icon = R.drawable.ic_act_play,
+                selected = src.current,
             ) {
                 onClose()
                 onResume(item.mediaKey, src.url, item.title)

@@ -907,11 +907,11 @@ private fun SourceLine(s: FootballViewModel.Source, recommended: Boolean, onClic
         Modifier
             .fillMaxWidth()
             .alpha(if (s.usable || focused) 1f else 0.45f)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(if (focused) focusVeil(Color.Transparent) else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
+            .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {
@@ -929,9 +929,9 @@ private fun SourceLine(s: FootballViewModel.Source, recommended: Boolean, onClic
                 if (recommended) Text(
                     stringResource(R.string.football_recommended).uppercase(),
                     color = scheme.primary,
-                    fontSize = 8.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
+                    letterSpacing = 1.sp,
                     maxLines = 1,
                 )
             }
@@ -943,7 +943,7 @@ private fun SourceLine(s: FootballViewModel.Source, recommended: Boolean, onClic
             }
             when {
                 !s.looked -> Unit
-                why != null -> Text(why, Modifier.padding(top = 3.dp), color = faint, fontSize = 10.sp, maxLines = 1)
+                why != null -> Text(why, Modifier.padding(top = 3.dp), color = faint, fontSize = 11.sp, maxLines = 1)
                 p != null -> Row(
                     Modifier.padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -960,11 +960,11 @@ private fun SourceLine(s: FootballViewModel.Source, recommended: Boolean, onClic
             }
         }
         if (parts.source.isNotEmpty()) Text(
-            parts.source,
-            Modifier.widthIn(max = 64.dp),
+            parts.source.uppercase(),
+            Modifier.widthIn(max = 72.dp),
             color = faint,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
             letterSpacing = 1.sp,
             textAlign = TextAlign.End,
             maxLines = 1,
@@ -998,45 +998,19 @@ private fun QualityBadge(text: String, focused: Boolean) {
     )
 }
 
-/** "FONTI", "NON DISPONIBILI": small spaced capitals over a part of the list. */
+/** "FONTI", "NON DISPONIBILI": the panels' section label. */
 @Composable
-private fun ListLabel(text: String) {
-    Text(
-        text.uppercase(),
-        Modifier.padding(start = 11.dp, top = 9.dp, bottom = 4.dp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-        fontSize = 8.sp,
-        fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 1.5.sp,
-    )
-}
+private fun ListLabel(text: String) = app.opentv.ui.ActionLabel(text)
 
 /** "↻ Check the sources again", with when they were last checked and how many of them. */
 @Composable
-private fun RescanLine(sub: String, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
-    val fg = if (focused) scheme.primary else scheme.onSurface
-    val faint = if (focused) scheme.primary.copy(alpha = 0.7f) else scheme.onSurfaceVariant
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 6.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(if (focused) focusVeil(scheme.surfaceVariant) else scheme.surfaceVariant)
-            .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Text("↻", color = faint, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.width(16.dp))
-        Column {
-            Text(stringResource(R.string.football_rescan), color = fg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(sub, color = faint, fontSize = 9.sp, maxLines = 1)
-        }
-    }
-}
+private fun RescanLine(sub: String, onClick: () -> Unit) = app.opentv.ui.ActionRow(
+    stringResource(R.string.football_rescan),
+    Modifier.padding(bottom = 6.dp),
+    icon = R.drawable.ic_act_restart,
+    subtitle = sub,
+    onClick = onClick,
+)
 
 private val PICKER_WIDTH = 440.dp
 

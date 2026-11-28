@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.67.0 — 28 November 2026
+
+- **One kind of panel.** Every side panel is now the side menu's twin: solid, off the screen's
+  edge, as tall as it and with its rounded corners — hold OK on a channel, search, Continue and
+  Pick the source on films and series, the football sources. The logo and guide pickers, the
+  add-on sources of a film and the language list move from boxes in the middle to the same panel.
+- **The choice in force is teal**, with a ✓ on the right, never a white pill.
+- **Questions are one card.** Leaving MyTV and the battery nudge for recordings use the centred
+  card of the recording warning, with the same entries and the focus on the safe answer.
+- **Football sources at the panel's sizes.** "Check again" is an entry like the others, the
+  restream source a small grey tag on the right.
+
 ## 0.66.0 — 28 November 2026
 
 - **Football calendar.** A "Calendar" pill top right on the football home (UP from "Watch") opens
