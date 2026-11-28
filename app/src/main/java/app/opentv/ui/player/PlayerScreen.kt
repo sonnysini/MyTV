@@ -1022,35 +1022,13 @@ fun PlayerScreen(
         }
 
         if (unavailable) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.85f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(48.dp),
-                ) {
-                    Text(
-                        listedChannel?.shownName.orEmpty(),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        stringResource(R.string.player_channel_unavailable),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.player_channel_unavailable_hint),
-                        color = Color.White.copy(alpha = 0.75f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+            // OK anywhere tries again (see the keys above): the hint says so, no button.
+            app.opentv.ui.PlayerError(
+                kicker = listOfNotNull(listedChannel?.shownName, onAir?.now?.title).joinToString(" · "),
+                title = stringResource(R.string.player_channel_unavailable),
+                message = stringResource(R.string.player_channel_unavailable_hint),
+                onRetry = null,
+            )
         } else when (val current = state) {
             is PlayerController.State.Buffering -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

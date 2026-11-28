@@ -432,7 +432,7 @@ fun Modifier.holdOk(isFocused: () -> Boolean, onHold: () -> Unit): Modifier = co
  * top, what happened big in Oswald — then why, and "↻ Try again" as the home's hero buttons.
  */
 @Composable
-fun PlayerError(kicker: String, title: String, message: String, onRetry: () -> Unit) {
+fun PlayerError(kicker: String, title: String, message: String, onRetry: (() -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(Color(0xFF08090A).copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
         Column(Modifier.padding(48.dp).width(560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -463,6 +463,7 @@ fun PlayerError(kicker: String, title: String, message: String, onRetry: () -> U
                 lineHeight = 18.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            if (onRetry == null) return@Column
             var focused by remember { mutableStateOf(false) }
             Row(
                 Modifier
