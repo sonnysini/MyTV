@@ -426,3 +426,60 @@ fun Modifier.holdOk(isFocused: () -> Boolean, onHold: () -> Unit): Modifier = co
         }
     }
 }
+
+/**
+ * A stream that won't play, over the darkened picture: the panels' heading — what it is small on
+ * top, what happened big in Oswald — then why, and "↻ Try again" as the home's hero buttons.
+ */
+@Composable
+fun PlayerError(kicker: String, title: String, message: String, onRetry: (() -> Unit)?) {
+    val scheme = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize().background(Color(0xFF08090A).copy(alpha = 0.85f)), contentAlignment = Alignment.Center) {
+        Column(Modifier.padding(48.dp).width(560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (kicker.isNotBlank()) Text(
+                kicker.replace(" — ", " · ").uppercase(),
+                color = scheme.onSurfaceVariant,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                title.uppercase(),
+                Modifier.padding(top = 4.dp, bottom = 8.dp),
+                fontFamily = PanelOswald,
+                fontWeight = FontWeight.Bold,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
+                color = scheme.onSurface,
+                maxLines = 2,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Text(
+                message,
+                color = scheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            if (onRetry == null) return@Column
+            var focused by remember { mutableStateOf(false) }
+            Row(
+                Modifier
+                    .padding(top = 20.dp)
+                    .clip(RoundedCornerShape(ROW_RADIUS))
+                    .background(if (focused) focusVeil(scheme.surfaceVariant) else scheme.surfaceVariant)
+                    .onFocusChanged { focused = it.isFocused }
+                    .clickable(interactionSource = null, indication = null, onClick = onRetry)
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val fg = if (focused) scheme.primary else scheme.onSurface
+                Icon(painterResource(R.drawable.ic_act_restart), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Text(androidx.compose.ui.res.stringResource(R.string.common_try_again), color = fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}

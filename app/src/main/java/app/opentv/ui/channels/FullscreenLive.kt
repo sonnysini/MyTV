@@ -784,7 +784,7 @@ private fun LiveTabs(
 }
 
 @Composable
-private fun tabLabel(key: String): String = when (key) {
+internal fun tabLabel(key: String): String = when (key) {
     LAST_GROUP_FAVOURITES -> "★"
     LAST_GROUP_ALL -> stringResource(R.string.live_tab_all)
     Macro.ITALY.name -> stringResource(R.string.live_tab_italy)
@@ -800,7 +800,7 @@ private fun tabLabel(key: String): String = when (key) {
 
 /** The open tab's entries as the groups list draws them; null when [tab] isn't one of [tabs]. */
 @Composable
-private fun rememberTabEntries(
+internal fun rememberTabEntries(
     tabs: Map<Macro, List<LiveMacros.Entry>>,
     tab: String,
     selectedCategory: String?,

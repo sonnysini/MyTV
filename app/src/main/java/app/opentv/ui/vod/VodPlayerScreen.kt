@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
@@ -600,22 +602,12 @@ fun VodPlayerScreen(
                     }
                 }
 
-            is PlayerController.State.Error ->
-                Box(
-                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(48.dp),
-                    ) {
-                        Text(current.title, style = MaterialTheme.typography.headlineSmall, color = Color.White)
-                        Spacer(Modifier.height(12.dp))
-                        Text(current.message, color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center)
-                        Spacer(Modifier.height(24.dp))
-                        Button(onClick = { controller.retry() }) { Text(stringResource(R.string.common_try_again)) }
-                    }
-                }
+            is PlayerController.State.Error -> app.opentv.ui.PlayerError(
+                kicker = current.title,
+                title = stringResource(R.string.player_unavailable),
+                message = current.message,
+                onRetry = { controller.retry() },
+            )
 
             else -> Unit
         }
@@ -681,24 +673,6 @@ fun VodPlayerScreen(
                     )
                     .padding(horizontal = 28.dp, vertical = 20.dp),
             ) {
-                if (vodPanel != VodPanel.NONE) {
-                    TrackPanel(
-                        panel = vodPanel,
-                        controller = controller,
-                        tracks = tracks,
-                        firstFocus = panelFocus,
-                        subtitleSize = subtitleSize,
-                        subtitleBackground = subtitleBackground,
-                        onPicked = { type, language ->
-                            if (type == C.TRACK_TYPE_AUDIO) settings.setVodAudioLanguage(language)
-                            else settings.setVodSubtitleLanguage(language)
-                        },
-                        onSubtitleSize = { settings.setSubtitleSize(it); interaction++ },
-                        onSubtitleBackground = { settings.setSubtitleBackground(it); interaction++ },
-                        onDone = { vodPanel = VodPanel.NONE; interaction++ },
-                    )
-                    Spacer(Modifier.height(16.dp))
-                }
 
                 if (growingRec) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -823,6 +797,27 @@ fun VodPlayerScreen(
                     ) { showStats = !showStats; interaction++ }
                 }
             }
+        }
+
+        // Audio and subtitles: one panel down the right, the focus on the choice in force of the
+        // section whose button opened it.
+        if (vodPanel != VodPanel.NONE && controlsVisible) {
+            TrackPanel(
+                panel = vodPanel,
+                controller = controller,
+                tracks = tracks,
+                kicker = title,
+                firstFocus = panelFocus,
+                subtitleSize = subtitleSize,
+                subtitleBackground = subtitleBackground,
+                onPicked = { type, language ->
+                    if (type == C.TRACK_TYPE_AUDIO) settings.setVodAudioLanguage(language)
+                    else settings.setVodSubtitleLanguage(language)
+                },
+                onSubtitleSize = { settings.setSubtitleSize(it); interaction++ },
+                onSubtitleBackground = { settings.setSubtitleBackground(it); interaction++ },
+                onDone = { vodPanel = VodPanel.NONE; interaction++ },
+            )
         }
 
         // Over the controls' shade, down the right like the live player's.
@@ -1082,6 +1077,7 @@ private fun TrackPanel(
     panel: VodPanel,
     controller: PlayerController,
     tracks: Tracks,
+    kicker: String,
     firstFocus: FocusRequester,
     subtitleSize: Int,
     subtitleBackground: Int,
@@ -1090,29 +1086,28 @@ private fun TrackPanel(
     onSubtitleBackground: (Int) -> Unit,
     onDone: () -> Unit,
 ) {
-    val trackType = if (panel == VodPanel.SUBTITLES) C.TRACK_TYPE_TEXT else C.TRACK_TYPE_AUDIO
-    val groups = tracks.groups.filter { it.type == trackType }
-    val options = mutableListOf<TrackOption>()
     val forced = stringResource(R.string.vod_subtitle_forced)
     val mono = stringResource(R.string.vod_track_mono)
     val stereo = stringResource(R.string.vod_track_stereo)
-
-    if (panel == VodPanel.SUBTITLES) {
-        val anySelected = groups.any { g -> (0 until g.length).any { g.isTrackSelected(it) } }
-        options += TrackOption(stringResource(R.string.player_subtitles_off), null, !anySelected) {
-            controller.disableText(); onPicked(trackType, ""); onDone()
+    val offLabel = stringResource(R.string.player_subtitles_off)
+    fun optionsOf(trackType: Int): List<TrackOption> {
+        val groups = tracks.groups.filter { it.type == trackType }
+        val options = mutableListOf<TrackOption>()
+        if (trackType == C.TRACK_TYPE_TEXT) {
+            val anySelected = groups.any { g -> (0 until g.length).any { g.isTrackSelected(it) } }
+            options += TrackOption(offLabel, null, !anySelected) {
+                controller.disableText(); onPicked(trackType, ""); onDone()
+            }
         }
-    }
-    // Tracks in the viewer's own language first — a film can carry twenty subtitle languages.
-    val ownLanguage = java.util.Locale.getDefault().isO3Language
-    val ordered = groups.flatMap { group -> (0 until group.length).map { group to it } }
-        .sortedBy { (group, i) ->
-            val code = group.getTrackFormat(i).language
-            if (code != null && runCatching { java.util.Locale(code).isO3Language }.getOrNull() == ownLanguage) 0 else 1
-        }
-    ordered.forEach { (group, i) ->
-        run {
-            if (!group.isTrackSupported(i)) return@run
+        // Tracks in the viewer's own language first — a film can carry twenty subtitle languages.
+        val ownLanguage = java.util.Locale.getDefault().isO3Language
+        val ordered = groups.flatMap { group -> (0 until group.length).map { group to it } }
+            .sortedBy { (group, i) ->
+                val code = group.getTrackFormat(i).language
+                if (code != null && runCatching { java.util.Locale(code).isO3Language }.getOrNull() == ownLanguage) 0 else 1
+            }
+        ordered.forEach { (group, i) ->
+            if (!group.isTrackSupported(i)) return@forEach
             val format = group.getTrackFormat(i)
             val language = format.language?.takeIf { it.isNotBlank() && it != "und" }
             val name = language?.let(::languageName)
@@ -1141,78 +1136,91 @@ private fun TrackPanel(
                 onDone()
             }
         }
+        return options
+    }
+    val audio = optionsOf(C.TRACK_TYPE_AUDIO)
+    val subtitles = optionsOf(C.TRACK_TYPE_TEXT)
+    val sizes = listOf(
+        stringResource(R.string.vod_subtitle_size_small),
+        stringResource(R.string.vod_subtitle_size_medium),
+        stringResource(R.string.vod_subtitle_size_large),
+    )
+    val backgrounds = listOf(
+        stringResource(R.string.vod_subtitle_bg_shadow),
+        stringResource(R.string.vod_subtitle_bg_box),
+        stringResource(R.string.vod_subtitle_bg_outline),
+    )
+
+    // List: [Audio label, audio rows (or "none")], [Subtitles label, subtitle rows, size, background].
+    val audioRows = audio.size.coerceAtLeast(1)
+    val targetAudio = audio.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val targetSub = subtitles.indexOfFirst { it.selected }.coerceAtLeast(0)
+    val target = if (panel == VodPanel.AUDIO) 1 + targetAudio else 1 + audioRows + 1 + targetSub
+    val listState = rememberLazyListState()
+    LaunchedEffect(panel) {
+        runCatching { listState.scrollToItem((target - 2).coerceAtLeast(0)) }
+        delay(40)
+        runCatching { firstFocus.requestFocus() }
     }
 
-    Column(
-        Modifier
-            .widthIn(max = 460.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.Black.copy(alpha = 0.92f))
-            .padding(16.dp),
+    // A list up and down: left/right mean nothing here, and would let focus escape onto the bar.
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            e.key == Key.DirectionLeft || e.key == Key.DirectionRight
+        },
     ) {
-        Text(
-            if (panel == VodPanel.SUBTITLES) stringResource(R.string.player_subtitles) else stringResource(R.string.player_audio),
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White.copy(alpha = 0.7f),
-        )
-        Spacer(Modifier.height(8.dp))
-        Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-            if (options.isEmpty()) {
-                Text(stringResource(R.string.player_none_available), color = Color.White.copy(alpha = 0.6f), modifier = Modifier.padding(8.dp))
+        app.opentv.ui.ActionPanel(
+            kicker = kicker,
+            title = stringResource(R.string.player_options),
+            onDismiss = null,
+            listState = listState,
+        ) { _ ->
+            item(key = "label:audio") { app.opentv.ui.ActionLabel(stringResource(R.string.player_audio)) }
+            if (audio.isEmpty()) item(key = "none:audio") { NoTracks() }
+            itemsIndexed(audio, key = { i, _ -> "audio:$i" }) { i, option ->
+                app.opentv.ui.ActionRow(
+                    option.label,
+                    if (panel == VodPanel.AUDIO && i == targetAudio) Modifier.focusRequester(firstFocus) else Modifier,
+                    selected = option.selected,
+                    subtitle = option.detail,
+                    onClick = option.onClick,
+                )
             }
-            options.forEachIndexed { index, option ->
-                TrackRow(option.label, option.detail, option.selected, option.onClick, if (index == 0) firstFocus else null)
+            item(key = "label:subs") { app.opentv.ui.ActionLabel(stringResource(R.string.player_subtitles)) }
+            itemsIndexed(subtitles, key = { i, _ -> "subs:$i" }) { i, option ->
+                app.opentv.ui.ActionRow(
+                    option.label,
+                    if (panel == VodPanel.SUBTITLES && i == targetSub) Modifier.focusRequester(firstFocus) else Modifier,
+                    selected = option.selected,
+                    subtitle = option.detail,
+                    onClick = option.onClick,
+                )
             }
-            if (panel == VodPanel.SUBTITLES) {
-                // The look of the subtitles, a press steps to the next choice.
-                Spacer(Modifier.height(8.dp))
-                val sizes = listOf(
-                    stringResource(R.string.vod_subtitle_size_small),
-                    stringResource(R.string.vod_subtitle_size_medium),
-                    stringResource(R.string.vod_subtitle_size_large),
-                )
-                val backgrounds = listOf(
-                    stringResource(R.string.vod_subtitle_bg_shadow),
-                    stringResource(R.string.vod_subtitle_bg_box),
-                    stringResource(R.string.vod_subtitle_bg_outline),
-                )
-                TrackRow(
-                    stringResource(R.string.vod_subtitle_size), sizes[subtitleSize.coerceIn(sizes.indices)], false,
-                    { onSubtitleSize((subtitleSize + 1) % sizes.size) }, if (options.isEmpty()) firstFocus else null,
-                )
-                TrackRow(
-                    stringResource(R.string.vod_subtitle_background), backgrounds[subtitleBackground.coerceIn(backgrounds.indices)], false,
-                    { onSubtitleBackground((subtitleBackground + 1) % backgrounds.size) }, null,
-                )
+            // The look of the subtitles, a press steps to the next choice.
+            item(key = "subs:size") {
+                app.opentv.ui.ActionRow(
+                    stringResource(R.string.vod_subtitle_size),
+                    badge = sizes[subtitleSize.coerceIn(sizes.indices)],
+                ) { onSubtitleSize((subtitleSize + 1) % sizes.size) }
+            }
+            item(key = "subs:bg") {
+                app.opentv.ui.ActionRow(
+                    stringResource(R.string.vod_subtitle_background),
+                    badge = backgrounds[subtitleBackground.coerceIn(backgrounds.indices)],
+                ) { onSubtitleBackground((subtitleBackground + 1) % backgrounds.size) }
             }
         }
     }
 }
 
 @Composable
-private fun TrackRow(label: String, detail: String?, selected: Boolean, onClick: () -> Unit, focusRequester: FocusRequester?) {
-    var focused by remember { mutableStateOf(false) }
-    val bg = if (focused) focusVeil(Color.White.copy(alpha = 0.08f)) else Color.White.copy(alpha = 0.08f)
-    val fg = if (focused) MaterialTheme.colorScheme.primary else Color.White
-    Row(
-        Modifier
-            .padding(vertical = 2.dp)
-            .fillMaxWidth()
-            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-            .onFocusChanged { focused = it.isFocused }
-            .focusLift(focused)
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleMedium, color = fg)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = fg.copy(alpha = 0.7f))
-        }
-        if (selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.common_selected), tint = fg)
-    }
+private fun NoTracks() {
+    Text(
+        stringResource(R.string.player_none_available),
+        Modifier.padding(start = 11.dp, bottom = 6.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+    )
 }
 
 /** "ita" / "it" → "Italiano", in the app's language. */
