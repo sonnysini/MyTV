@@ -11,23 +11,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -36,21 +29,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.sp
 import app.opentv.R
 import app.opentv.core.LogoPack
 import app.opentv.data.model.logo
 import app.opentv.data.model.shownName
 import app.opentv.data.repo.CatalogRepository
+import app.opentv.ui.ActionPanel
+import app.opentv.ui.ActionRow
 import app.opentv.ui.ChannelsViewModel
+import app.opentv.ui.startFocus
 
 /**
  * Channel menu › Change logo: every logo this channel could wear — each merged source's, the
@@ -77,56 +70,57 @@ fun LogoPickerDialog(
             addAll(similar)
         }.filterNotNull().filter { it.isNotBlank() }.distinct()
     }
-    val firstFocus = remember { FocusRequester() }
     val currentIndex = choices.indexOf(current).coerceAtLeast(0)
+    val automatic = groupKey !in pack.custom
 
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .width(560.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(20.dp),
-        ) {
+    // The channel panel's own kind: down the right, Back closes it.
+    ActionPanel(
+        kicker = row.primary.shownName,
+        title = stringResource(R.string.logo_picker_action),
+        onDismiss = onDismiss,
+    ) { first ->
+        item(key = "auto") {
+            ActionRow(
+                stringResource(R.string.logo_picker_automatic),
+                Modifier.startFocus(first, choices.isEmpty()),
+                icon = R.drawable.ic_act_auto_switch,
+                selected = automatic,
+            ) { onPick(null) }
+        }
+        if (choices.isEmpty()) item(key = "empty") {
             Text(
-                stringResource(R.string.logo_picker_title, row.primary.shownName),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                stringResource(R.string.logo_picker_empty),
+                Modifier.padding(start = 11.dp, top = 10.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
             )
-            Spacer(Modifier.height(14.dp))
-            if (choices.isEmpty()) {
-                Text(
-                    stringResource(R.string.logo_picker_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(5),
+        } else {
+            // Four to a row: the panel's width. The focus starts on the logo worn now.
+            val rows = choices.withIndex().chunked(LOGOS_PER_ROW)
+            items(rows.size, key = { "row$it" }) { r ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.heightIn(max = 340.dp),
                 ) {
-                    itemsIndexed(choices, key = { _, url -> url }) { index, url ->
-                        LogoTile(
-                            url = url,
-                            name = row.primary.shownName,
-                            selected = url == current,
-                            modifier = if (index == currentIndex) Modifier.focusRequester(firstFocus) else Modifier,
-                            onClick = { onPick(url) },
-                        )
+                    rows[r].forEach { (index, url) ->
+                        Box(Modifier.weight(1f)) {
+                            LogoTile(
+                                url = url,
+                                name = row.primary.shownName,
+                                selected = url == current && !automatic,
+                                modifier = Modifier.startFocus(first, index == currentIndex),
+                                onClick = { onPick(url) },
+                            )
+                        }
                     }
+                    repeat(LOGOS_PER_ROW - rows[r].size) { Spacer(Modifier.weight(1f)) }
                 }
-                LaunchedEffect(choices.isNotEmpty()) { runCatching { firstFocus.requestFocus() } }
             }
-            Spacer(Modifier.height(12.dp))
-            if (groupKey in pack.custom) PickerActionRow(stringResource(R.string.logo_picker_automatic)) { onPick(null) }
-            PickerActionRow(stringResource(R.string.common_cancel), onClick = onDismiss)
         }
     }
 }
+
+private const val LOGOS_PER_ROW = 4
 
 @Composable
 private fun LogoTile(url: String, name: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -142,9 +136,9 @@ private fun LogoTile(url: String, name: String, selected: Boolean, modifier: Mod
             .aspectRatio(1f)
             .onFocusChanged { focused = it.isFocused }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface)
-            .border(3.dp, border, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .background(if (focused) focusVeil(MaterialTheme.colorScheme.surfaceVariant) else MaterialTheme.colorScheme.surfaceVariant)
+            .border(2.dp, border, RoundedCornerShape(10.dp))
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -163,22 +157,4 @@ private fun LogoTile(url: String, name: String, selected: Boolean, modifier: Mod
             )
         }
     }
-}
-
-@Composable
-private fun PickerActionRow(label: String, onClick: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Text(
-        label,
-        style = MaterialTheme.typography.titleMedium,
-        color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) focusVeil(MaterialTheme.colorScheme.surfaceVariant) else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    )
 }

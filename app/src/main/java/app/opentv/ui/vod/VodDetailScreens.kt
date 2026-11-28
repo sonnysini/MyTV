@@ -32,8 +32,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,10 +64,12 @@ import app.opentv.data.model.StremioStream
 import app.opentv.data.parser.displayTitle
 import app.opentv.ui.VodViewModel
 import coil.compose.AsyncImage
-import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.opentv.ui.theme.focusLift
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.unit.sp
+import app.opentv.ui.startFocus
 
 /**
  * A film's page, in the home hero's clothes: the backdrop melting into the page, the film's own
@@ -201,70 +201,38 @@ private fun AddonStreamPicker(
     onPick: (StremioStream) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .width(560.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(20.dp),
-        ) {
-            Text(
-                stringResource(R.string.vod_addon_pick_title),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Spacer(Modifier.height(12.dp))
-            when {
-                loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.height(22.dp).width(22.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.vod_addon_loading), style = MaterialTheme.typography.bodyMedium)
-                }
-                streams.isEmpty() -> Text(
-                    stringResource(R.string.vod_addon_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                else -> LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.height(360.dp),
-                ) {
-                    items(streams, key = { it.url }) { stream -> AddonStreamRow(stream, onPick) }
+    // Down the right, as the film's other choices.
+    app.opentv.ui.ActionPanel(
+        kicker = null,
+        title = stringResource(R.string.vod_addon_pick_title),
+        onDismiss = onDismiss,
+    ) { first ->
+        when {
+            loading -> item(key = "loading") {
+                Row(Modifier.padding(start = 11.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.vod_addon_loading), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun AddonStreamRow(stream: StremioStream, onPick: (StremioStream) -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused }
-            .focusLift(focused)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) focusVeil(MaterialTheme.colorScheme.surfaceVariant) else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(interactionSource = null, indication = null) { onPick(stream) }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                stream.title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                stream.addonName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            streams.isEmpty() -> item(key = "none") {
+                Text(
+                    stringResource(R.string.vod_addon_none),
+                    Modifier.padding(start = 11.dp, top = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+            }
+            else -> itemsIndexed(streams, key = { _, it -> it.url }) { index, stream ->
+                // The list comes in after the panel opened: the focus goes on its first entry then.
+                if (index == 0) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+                app.opentv.ui.ActionRow(
+                    stream.title,
+                    Modifier.startFocus(first, index == 0),
+                    icon = R.drawable.ic_act_play,
+                    subtitle = stream.addonName,
+                ) { onPick(stream) }
+            }
         }
     }
 }

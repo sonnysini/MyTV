@@ -6,32 +6,9 @@
 package app.opentv.ui
 
 import android.content.Context
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.opentv.R
 import app.opentv.core.isIgnoringBatteryOptimizations
 
@@ -60,41 +37,14 @@ object RecordingBackgroundPrompt {
  */
 @Composable
 fun RecordingBackgroundDialog(onAllow: () -> Unit, onDismiss: () -> Unit) {
-    val allowFocus = remember { FocusRequester() }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier
-                .width(460.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(24.dp),
-        ) {
-            Text(
-                stringResource(R.string.rec_background_prompt_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.rec_background_prompt_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.rec_background_prompt_not_now))
-                }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = onAllow, modifier = Modifier.focusRequester(allowFocus)) {
-                    Text(stringResource(R.string.rec_background_prompt_allow))
-                }
-            }
-        }
+    // A straight question: the app's card in the middle.
+    ActionCard(
+        kicker = stringResource(R.string.nav_recordings),
+        title = stringResource(R.string.rec_background_prompt_title),
+        text = stringResource(R.string.rec_background_prompt_body),
+        onDismiss = onDismiss,
+    ) { first ->
+        ActionRow(stringResource(R.string.rec_background_prompt_allow), Modifier.startFocus(first), icon = R.drawable.ic_act_check, onClick = onAllow)
+        ActionRow(stringResource(R.string.rec_background_prompt_not_now), icon = R.drawable.ic_act_back, onClick = onDismiss)
     }
-    LaunchedEffect(Unit) { runCatching { allowFocus.requestFocus() } }
 }

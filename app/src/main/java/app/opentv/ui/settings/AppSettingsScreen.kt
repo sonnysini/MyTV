@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -66,8 +65,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.opentv.R
+import app.opentv.ui.startFocus
 import app.opentv.core.AppSettings
 import app.opentv.core.ManualSourceMode
 import app.opentv.core.PreferredQuality
@@ -448,7 +447,7 @@ internal fun SettingsPage(title: String, onBack: () -> Unit, content: @Composabl
 }
 
 /**
- * The language list as a dialog: "System default" first, then each language in its own name
+ * The language list as a panel down the right: "System default" first, then each language in its own name
  * (endonym), the convention users expect. Focus starts on the current choice so a d-pad user
  * doesn't scroll from the top.
  */
@@ -457,35 +456,20 @@ private fun LanguagePickerDialog(current: String, onPick: (String) -> Unit, onDi
     val options = listOf("" to stringResource(R.string.settings_language_system)) + OpenTvLanguages
     val selectedIndex = options.indexOfFirst { it.first == current }.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
-    val selectedFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { selectedFocus.requestFocus() } }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card {
-            Column(Modifier.padding(vertical = 16.dp).widthIn(min = 320.dp, max = 480.dp)) {
-                Text(
-                    stringResource(R.string.settings_section_language),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                )
-                LazyColumn(state = listState, modifier = Modifier.heightIn(max = 420.dp)) {
-                    itemsIndexed(options) { index, (tag, name) ->
-                        val focus = if (index == selectedIndex) Modifier.focusRequester(selectedFocus) else Modifier
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .then(focus)
-                                .selectable(selected = tag == current, onClick = { onPick(tag) })
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = tag == current, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(name, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
+    // Down the right, as every choice in the app: the one in force in teal with a ✓.
+    app.opentv.ui.ActionPanel(
+        kicker = stringResource(R.string.nav_settings),
+        title = stringResource(R.string.settings_section_language),
+        onDismiss = onDismiss,
+        listState = listState,
+    ) { first ->
+        itemsIndexed(options) { index, (tag, name) ->
+            app.opentv.ui.ActionRow(
+                name,
+                Modifier.startFocus(first, index == selectedIndex),
+                selected = tag == current,
+            ) { onPick(tag) }
         }
     }
 }

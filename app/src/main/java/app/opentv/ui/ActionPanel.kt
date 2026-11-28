@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +68,16 @@ import app.opentv.R
 
 val ACTION_PANEL_WIDTH = 440.dp
 
+/** Panels, cards and the side menu share these: away from the screen's edge, same corners. */
+val PANEL_MARGIN = 7.dp
+val PANEL_RADIUS = 28.dp
+
+/** Entries and chips: the home cards' corners. */
+private val ROW_RADIUS = 10.dp
+
+/** Which side of the screen a panel comes in from. */
+enum class PanelSide { START, END }
+
 /** Red of the "record" dot, as on the recordings' badges. */
 val RecordRed = Color(0xFFFF5A4E)
 
@@ -88,10 +100,13 @@ fun ActionPanel(
     progress: Float? = null,
     progressLabel: String? = null,
     width: Dp = ACTION_PANEL_WIDTH,
+    side: PanelSide = PanelSide.END,
+    /** To open scrolled to the entry the focus starts on, when it's far down. */
+    listState: LazyListState? = null,
     content: LazyListScope.(first: FocusRequester) -> Unit,
 ) {
     if (onDismiss == null) {
-        PanelBody(kicker, title, progress, progressLabel, width, content)
+        PanelBody(kicker, title, progress, progressLabel, width, side, listState, content)
         return
     }
     Dialog(
@@ -104,7 +119,7 @@ fun ActionPanel(
             window?.setDimAmount(0f)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        PanelBody(kicker, title, progress, progressLabel, width, content)
+        PanelBody(kicker, title, progress, progressLabel, width, side, listState, content)
     }
 }
 
@@ -115,6 +130,8 @@ private fun PanelBody(
     progress: Float?,
     progressLabel: String?,
     width: Dp,
+    side: PanelSide,
+    listState: LazyListState?,
     content: LazyListScope.(first: FocusRequester) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -125,23 +142,24 @@ private fun PanelBody(
     // tap the first entry. Ignore OK until a fresh press.
     var armed by remember { mutableStateOf(false) }
     val shown = remember { MutableTransitionState(false) }.apply { targetState = true }
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.horizontalGradient(0f to Color(0xFF08090A).copy(alpha = 0.55f), 0.6f to Color(0xFF08090A).copy(alpha = 0.8f)),
-        ),
-    ) {
+    val start = side == PanelSide.START
+    // Darker on the panel's side.
+    val dim = Color(0xFF08090A)
+    val veil = if (start) Brush.horizontalGradient(0.4f to dim.copy(alpha = 0.8f), 1f to dim.copy(alpha = 0.55f))
+    else Brush.horizontalGradient(0f to dim.copy(alpha = 0.55f), 0.6f to dim.copy(alpha = 0.8f))
+    Box(Modifier.fillMaxSize().background(veil)) {
         AnimatedVisibility(
             visibleState = shown,
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            enter = slideInHorizontally(tween(220)) { it } + fadeIn(tween(220)),
+            modifier = Modifier.align(if (start) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight(),
+            enter = slideInHorizontally(tween(220)) { if (start) -it else it } + fadeIn(tween(220)),
         ) {
-            Row(Modifier.fillMaxHeight()) {
-                // The panel's edge melts into the darkened page.
-                Box(Modifier.width(60.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, surface))))
+            // The side menu's twin: solid, off the edge, as tall as the screen, its corners.
+            Box(Modifier.fillMaxHeight().padding(PANEL_MARGIN)) {
                 Column(
                     Modifier
                         .width(width)
                         .fillMaxHeight()
+                        .clip(RoundedCornerShape(PANEL_RADIUS))
                         .background(surface)
                         .onPreviewKeyEvent { e ->
                             val ok = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
@@ -152,7 +170,7 @@ private fun PanelBody(
                                 else -> true
                             }
                         }
-                        .padding(start = 28.dp, end = 36.dp, top = 32.dp),
+                        .padding(start = 28.dp, end = 28.dp, top = 30.dp),
                 ) {
                     if (!kicker.isNullOrBlank()) Text(
                         kicker.uppercase(),
@@ -177,6 +195,7 @@ private fun PanelBody(
                     if (progress != null) ProgressLine(progress, progressLabel)
                     LazyColumn(
                         Modifier.weight(1f),
+                        state = listState ?: rememberLazyListState(),
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -230,16 +249,22 @@ fun ActionRow(
     @DrawableRes icon: Int? = null,
     iconTint: Color? = null,
     time: String? = null,
+    /** The choice in force: teal, with a ✓ on the right. */
+    selected: Boolean = false,
+    /** Small grey capitals on the right (a feed's source). */
+    badge: String? = null,
+    /** A second, smaller line under the label. */
+    subtitle: String? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    val fg = if (focused) scheme.primary else scheme.onSurface
+    val fg = if (focused || selected) scheme.primary else scheme.onSurface
     val faint = if (focused) scheme.primary else scheme.onSurfaceVariant
     Row(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(ROW_RADIUS))
             .background(if (focused) focusVeil(Color.Transparent) else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
@@ -259,18 +284,40 @@ fun ActionRow(
             icon != null -> Icon(
                 painterResource(icon),
                 contentDescription = null,
-                tint = if (focused) scheme.primary else iconTint ?: scheme.onSurfaceVariant,
+                tint = if (focused || selected) scheme.primary else iconTint ?: scheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
         }
-        Text(
-            label,
-            Modifier.weight(1f),
-            color = fg,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                color = fg,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) Text(
+                subtitle,
+                color = faint,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (badge != null) Text(
+            badge.uppercase(),
+            color = faint,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected) Icon(
+            painterResource(R.drawable.ic_act_check),
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -292,7 +339,7 @@ fun ActionChip(label: String, selected: Boolean, modifier: Modifier = Modifier, 
     val scheme = MaterialTheme.colorScheme
     val (bg, fg, edge) = when {
         focused -> Triple(focusVeil(), scheme.primary, scheme.primary)
-        selected -> Triple(scheme.onSurface, scheme.surface, scheme.onSurface)
+        selected -> Triple(Color.Transparent, scheme.primary, scheme.primary)
         else -> Triple(Color.Transparent, Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0.45f))
     }
     Text(
@@ -302,12 +349,12 @@ fun ActionChip(label: String, selected: Boolean, modifier: Modifier = Modifier, 
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(5.dp))
-            .border(1.dp, edge, RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(ROW_RADIUS))
+            .border(1.dp, edge, RoundedCornerShape(ROW_RADIUS))
             .background(bg)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
 
@@ -330,9 +377,9 @@ fun ActionCard(
         Column(
             Modifier
                 .width(420.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(PANEL_RADIUS))
                 .background(scheme.surface)
-                .padding(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 16.dp),
+                .padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(kicker.uppercase(), color = scheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)

@@ -37,13 +37,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -193,19 +191,21 @@ fun MainScreen(
     var showExit by remember { mutableStateOf(false) }
     BackHandler(enabled = tab == homeTab) { showExit = true }
     if (showExit) {
-        AlertDialog(
-            onDismissRequest = { showExit = false },
-            title = { Text(stringResource(R.string.exit_title)) },
-            text = { Text(stringResource(R.string.exit_body)) },
-            confirmButton = {
-                TextButton(onClick = { showExit = false; context.findActivity()?.finish() }) {
-                    Text(stringResource(R.string.exit_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExit = false }) { Text(stringResource(R.string.exit_cancel)) }
-            },
-        )
+        // A straight question: the card in the middle, the focus on staying.
+        ActionCard(
+            kicker = stringResource(R.string.app_name),
+            title = stringResource(R.string.exit_title),
+            text = stringResource(R.string.exit_body),
+            onDismiss = { showExit = false },
+        ) { first ->
+            ActionRow(stringResource(R.string.exit_cancel), Modifier.startFocus(first), icon = R.drawable.ic_act_back) {
+                showExit = false
+            }
+            ActionRow(stringResource(R.string.exit_confirm), icon = R.drawable.ic_act_power) {
+                showExit = false
+                context.findActivity()?.finish()
+            }
+        }
     }
 
     // Settings open in place: the menu stays where it is and turns into the settings menu (the app's
@@ -882,12 +882,12 @@ private fun RailItem(
 }
 
 // Sizes from the approved mocks (1920×1080 px at 2 px per dp).
-private val MENU_MARGIN = 7.dp
+private val MENU_MARGIN = PANEL_MARGIN
 // Solid, no glass and no edge: the app's surface.
 private val MenuSurface = Color(0xFF0E1513)
 // The full-height bar; its page sits right against it.
 private val BAR_CLOSED = 76.dp
-private val BAR_RADIUS = 28.dp
+private val BAR_RADIUS = PANEL_RADIUS
 // The bar has more room on the left of its names, so a little more after them too.
 private val BAR_OPEN_EXTRA = 44.dp
 private val BAR_PAD = 14.dp
