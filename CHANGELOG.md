@@ -4,7 +4,8 @@
 
 - **One channel line everywhere.** The home's live list and the player's side panel draw the same
   line: no frame, logo, name, what's on and its progress, the focus as a teal veil. Name 18 sp,
-  programme 16 sp, a bigger logo; the home's live list shows more channels than before.
+  programme 16 sp, a bigger logo; the home's live list shows more channels than before. On the focused line a
+  programme too long for it scrolls once, after a second.
 - **Stats for nerds in the one panel.** The i button's panel, live and films, now has the look of the
   other panels: off the edge, rounded, solid, the kicker and Oswald title on top. It still takes no
   focus and leaves the picture unveiled.

@@ -1,6 +1,8 @@
 package app.opentv.ui.channels
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.sp
  * player's side panel): no frame, logo, name, what's on now, its progress. The caller's row
  * gives the focus veil and the padding; focused = name and programme in teal.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RowScope.ChannelLine(
     logoUrl: String?,
@@ -74,12 +77,15 @@ internal fun RowScope.ChannelLine(
             }
         }
         if (programme != null) {
+            // Cut with "…" at rest; on the focused line, after a second still, it scrolls once to
+            // show the whole title, then stops. Only that line moves.
             Text(
                 programme,
+                modifier = if (focused) Modifier.basicMarquee(iterations = 1, initialDelayMillis = 1000) else Modifier,
                 fontSize = 16.sp,
                 color = faint,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                overflow = if (focused) TextOverflow.Clip else TextOverflow.Ellipsis,
             )
         }
         if (progress != null) {
