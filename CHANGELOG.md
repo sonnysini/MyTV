@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.68.1 — 29 November 2026
+
+- **Stats for nerds in the one panel.** The i button's panel, live and films, now has the look of the
+  other panels: off the edge, rounded, solid, the kicker and Oswald title on top. It still takes no
+  focus and leaves the picture unveiled.
+
 ## 0.68.0 — 28 November 2026
 
 - **The player's options in one panel.** Quality, Audio, Subtitles and Picture are sections of one
