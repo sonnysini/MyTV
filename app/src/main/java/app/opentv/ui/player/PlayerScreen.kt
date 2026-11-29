@@ -23,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
 import app.opentv.data.model.logo
 import app.opentv.ui.ChannelsViewModel
+import app.opentv.ui.channels.ChannelLine
 import app.opentv.ui.channels.GroupBadgeSlot
 import app.opentv.ui.channels.LiveGroupEntry
 import app.opentv.ui.channels.LocalLogoPack
@@ -1847,7 +1848,7 @@ private fun ChannelListRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The same line as the home's live list; the channel playing: a teal dot, its name in teal.
-        app.opentv.ui.channels.ChannelLine(
+        ChannelLine(
             logoUrl = logoUrl,
             name = name,
             programme = now?.let { "${clockText(it.startUtcMillis)} – ${clockText(it.endUtcMillis)} · ${it.title}" },
