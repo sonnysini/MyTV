@@ -45,17 +45,16 @@ internal fun RowScope.ChannelLine(
         name = name,
         modifier = Modifier.size(width = CHANNEL_LOGO_WIDTH, height = CHANNEL_LOGO_HEIGHT).clip(RoundedCornerShape(6.dp)),
     )
-    Spacer(Modifier.width(16.dp))
+    Spacer(Modifier.width(11.dp))
     Column(Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (playing) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
-                Spacer(Modifier.width(8.dp))
+                Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
+                Spacer(Modifier.width(7.dp))
             }
             Text(
                 name,
-                fontSize = 20.sp,
-                lineHeight = 25.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
                 maxLines = 1,
@@ -63,11 +62,11 @@ internal fun RowScope.ChannelLine(
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (leadingLabel != null) {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     leadingLabel.uppercase(),
                     color = faint,
-                    fontSize = 11.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
                     maxLines = 1,
@@ -77,15 +76,14 @@ internal fun RowScope.ChannelLine(
         if (programme != null) {
             Text(
                 programme,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
+                fontSize = 11.sp,
                 color = faint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         if (progress != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -105,9 +103,9 @@ internal fun RowScope.ChannelLine(
     }
 }
 
-internal val CHANNEL_LOGO_WIDTH = 96.dp
-internal val CHANNEL_LOGO_HEIGHT = 44.dp
+internal val CHANNEL_LOGO_WIDTH = 56.dp
+internal val CHANNEL_LOGO_HEIGHT = 28.dp
 
 /** The padding inside a channel line's row, the same in every list. */
-internal val CHANNEL_LINE_H_PAD = 12.dp
-internal val CHANNEL_LINE_V_PAD = 7.dp
+internal val CHANNEL_LINE_H_PAD = 11.dp
+internal val CHANNEL_LINE_V_PAD = 8.dp
