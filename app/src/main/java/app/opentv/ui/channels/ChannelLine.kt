@@ -45,16 +45,16 @@ internal fun RowScope.ChannelLine(
         name = name,
         modifier = Modifier.size(width = CHANNEL_LOGO_WIDTH, height = CHANNEL_LOGO_HEIGHT).clip(RoundedCornerShape(6.dp)),
     )
-    Spacer(Modifier.width(11.dp))
+    Spacer(Modifier.width(16.dp))
     Column(Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (playing) {
-                Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
-                Spacer(Modifier.width(7.dp))
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
+                Spacer(Modifier.width(8.dp))
             }
             Text(
                 name,
-                fontSize = 14.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = fg,
                 maxLines = 1,
@@ -66,7 +66,7 @@ internal fun RowScope.ChannelLine(
                 Text(
                     leadingLabel.uppercase(),
                     color = faint,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
                     maxLines = 1,
@@ -76,7 +76,7 @@ internal fun RowScope.ChannelLine(
         if (programme != null) {
             Text(
                 programme,
-                fontSize = 11.sp,
+                fontSize = 16.sp,
                 color = faint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -103,9 +103,9 @@ internal fun RowScope.ChannelLine(
     }
 }
 
-internal val CHANNEL_LOGO_WIDTH = 56.dp
-internal val CHANNEL_LOGO_HEIGHT = 28.dp
+internal val CHANNEL_LOGO_WIDTH = 96.dp
+internal val CHANNEL_LOGO_HEIGHT = 46.dp
 
 /** The padding inside a channel line's row, the same in every list. */
-internal val CHANNEL_LINE_H_PAD = 11.dp
-internal val CHANNEL_LINE_V_PAD = 8.dp
+internal val CHANNEL_LINE_H_PAD = 12.dp
+internal val CHANNEL_LINE_V_PAD = 7.dp

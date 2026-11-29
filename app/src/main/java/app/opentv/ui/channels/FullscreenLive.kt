@@ -871,9 +871,9 @@ private fun FullscreenChannelRow(
         Spacer(Modifier.width(12.dp))
         // Only shows the state: a focusable star inside the row is where focus lands when a dialog
         // closes, so OK would favourite instead of play. Favourites are set from the channel menu.
-        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
             Icon(
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(22.dp),
                 imageVector = if (row.primary.favourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                 contentDescription = if (row.primary.favourite) stringResource(R.string.common_remove_favourite)
                 else stringResource(R.string.common_favourite),
