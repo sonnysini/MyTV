@@ -134,6 +134,8 @@ fun FullscreenLive(
     // Tonight's big programmes for the top of the page; none, no top.
     highlights: List<TvHighlightsRepository.Highlight> = emptyList(),
     onWatchHighlight: (TvHighlightsRepository.Highlight) -> Unit = {},
+    // TEMPORARY (test build): the groups on a solid panel like the menu bar, or bare.
+    groupsPanel: Boolean = false,
 ) {
     // Opens on the groups, so the list starts wide and the user picks a group first.
     var groupsOpen by rememberSaveable { mutableStateOf(true) }
@@ -300,7 +302,17 @@ fun FullscreenLive(
         // Whatever the lists leave cut off at the bottom fades into the page.
         Row(Modifier.weight(1f).fillMaxWidth().bottomFade()) {
             val groupsWidth = 320.dp
-            Box(Modifier.width(groupsWidth).fillMaxHeight().focusRequester(groupsFocus).focusGroup()) {
+            Box(
+                Modifier.width(groupsWidth).fillMaxHeight()
+                    .then(
+                        if (groupsPanel) Modifier
+                            .clip(RoundedCornerShape(app.opentv.ui.PANEL_RADIUS))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(8.dp)
+                        else Modifier,
+                    )
+                    .focusRequester(groupsFocus).focusGroup(),
+            ) {
                 // A new tab, a new list: it opens on the tab's current group, or picks the first.
                 androidx.compose.runtime.key(selectedTab, tabs.isEmpty()) {
                     GroupsList(
@@ -614,7 +626,8 @@ private fun FocusedList(
 
 /**
  * One group: the broadcaster (or country code) before the name, in tall capitals, the count on
- * the right. Focused and open = a faint veil of the accent with accent text, as in the menu;
+ * the right, no frame. Focused = a faint veil of the accent with accent text, as in the menu; the
+ * open group = its name in bold accent, no veil;
  * resting on a group opens it ([onPick]) after a short pause.
  */
 @Composable
@@ -655,7 +668,8 @@ private fun CategoryEntry(
             }
             .fillMaxWidth()
             .clip(shape)
-            .background(if (focused || shown) GroupOpenVeil else GroupGround)
+            // No frame: the veil only where the focus is; the open group is its teal bold name.
+            .then(if (focused) Modifier.background(GroupOpenVeil) else Modifier)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -913,7 +927,6 @@ private val TAB_DASH = 28.dp
 // The open (or focused) group: a veil of the accent, as the open page in the menu.
 private val GroupOpenVeil = Color(0xFF52DBC8).copy(alpha = app.opentv.ui.FOCUS_VEIL_ALPHA)
 // The other groups: a faint ground each.
-private val GroupGround = Color.White.copy(alpha = 0.035f)
 
 private val Accent = Color(0xFF57D9C5)
 private val Oswald = FontFamily(

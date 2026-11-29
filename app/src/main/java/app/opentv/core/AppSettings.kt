@@ -322,6 +322,15 @@ class AppSettings private constructor(context: Context) {
         _showRecentGroups.value = on
     }
 
+    /** TEMPORARY (test build): the home's groups column on a solid panel like the menu bar. */
+    private val _groupsPanel = pref { prefs.getBoolean(KEY_GROUPS_PANEL_TEST, false) }
+    val groupsPanel: StateFlow<Boolean> = _groupsPanel.asStateFlow()
+
+    fun setGroupsPanel(on: Boolean) {
+        prefs.edit().putBoolean(KEY_GROUPS_PANEL_TEST, on).apply()
+        _groupsPanel.value = on
+    }
+
     private val _foreignSportOff = pref { prefs.getBoolean(KEY_FOREIGN_SPORT_OFF, false) }
     val foreignSportOff: StateFlow<Boolean> = _foreignSportOff.asStateFlow()
 
@@ -1118,6 +1127,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_GROUP_BADGES = "group_badges"
         private const val KEY_GROUP_LOGOS_EXTERNAL = "group_logos_external"
         private const val KEY_SHOW_RECENT_GROUPS = "show_recent_groups"
+        private const val KEY_GROUPS_PANEL_TEST = "groups_panel_test"
         private const val KEY_FOREIGN_SPORT_OFF = "foreign_sport_off"
         private const val KEY_ACTIVE_PROFILE = "active_profile_id"
         private const val KEY_RESUME_LAST = "resume_last_channel"

@@ -2041,6 +2041,11 @@ class GroupingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowRecentGroups(on: Boolean) = graph.settings.setShowRecentGroups(on)
 
+    // TEMPORARY (test build): groups column on a panel or bare.
+    val groupsPanel: StateFlow<Boolean> = graph.settings.groupsPanel
+
+    fun setGroupsPanel(on: Boolean) = graph.settings.setGroupsPanel(on)
+
     /** Blank = automatic (the device's region). */
     val homeCountry: StateFlow<String> = graph.settings.homeCountry
 

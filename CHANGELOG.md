@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.69.1 — 29 November 2026
+
+- **The groups without frames.** The home's groups column loses its grey boxes, like the channels
+  beside it: the veil only where the focus is, the open group in bold teal. One veil on screen at a
+  time.
+- **Test switch (temporary).** Settings › Grouping › "Gruppi con sfondo (prova)" puts the groups
+  column on a solid rounded panel like the menu bar, to compare the two looks. Goes once one is chosen.
+
 ## 0.69.0 — 29 November 2026
 
 - **One channel line everywhere.** The home's live list and the player's side panel draw the same
