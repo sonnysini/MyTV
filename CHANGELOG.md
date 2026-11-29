@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.68.1 — 29 November 2026
+## 0.69.0 — 29 November 2026
 
+- **One channel line everywhere.** The home's live list and the player's side panel draw the same
+  line: no frame, logo, name, what's on and its progress, the focus as a teal veil. Bigger writing
+  in the panel, smaller in the home, so about five channels show in the home (were three and a half)
+  and nine in the panel.
 - **Stats for nerds in the one panel.** The i button's panel, live and films, now has the look of the
   other panels: off the edge, rounded, solid, the kicker and Oswald title on top. It still takes no
   focus and leaves the picture unveiled.

@@ -83,7 +83,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
-import app.opentv.ui.theme.focusLift
 
 /**
  * Live TV on one screen: tonight's big programmes across the top ([TvHero]), the groups down the
@@ -844,74 +843,35 @@ private fun FullscreenChannelRow(
     onLeft: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
     Row(
         modifier
             .leftReveals({ focused }, onLeft)
             .holdOk({ focused }, onLongPress)
             .fillMaxWidth()
-            .focusLift(focused)
-            .clip(shape)
-            // Focused: the faint accent veil over the row, the name in the accent — no frame.
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(RoundedCornerShape(10.dp))
+            // No frame: on the page's ground like the panels' lines; focused = the accent veil.
             .background(if (focused) GroupOpenVeil else Color.Transparent)
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocus()
             }
             .clickable(interactionSource = null, indication = null, onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = CHANNEL_LINE_H_PAD, vertical = CHANNEL_LINE_V_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // No channel number: the provider's numbers jump about and mean nothing. Its room goes
-        // to the logo, as tall as the two text lines beside it.
-        ChannelLogo(
+        val nowProg = row.now
+        ChannelLine(
             logoUrl = row.primary.shownLogo(),
             name = row.primary.shownName,
-            modifier = Modifier.size(width = 128.dp, height = 64.dp).clip(RoundedCornerShape(6.dp)),
-        )
-        Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                row.primary.shownName,
-                style = MaterialTheme.typography.titleLarge,
-                color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val nowProg = row.now
-            Spacer(Modifier.height(2.dp))
             // Only what's on now: what follows is in the guide and the player.
-            Text(
-                text = nowProg?.let { slot(it.startUtcMillis, it.endUtcMillis, it.title) } ?: stringResource(R.string.guide_no_info),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (nowProg != null) {
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(nowProg.progressAt(nowMillis).coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
-            }
-        }
+            programme = nowProg?.let { slot(it.startUtcMillis, it.endUtcMillis, it.title) } ?: stringResource(R.string.guide_no_info),
+            progress = nowProg?.progressAt(nowMillis),
+            focused = focused,
+        )
         Spacer(Modifier.width(12.dp))
         // Only shows the state: a focusable star inside the row is where focus lands when a dialog
         // closes, so OK would favourite instead of play. Favourites are set from the channel menu.
-        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (row.primary.favourite) Icons.Filled.Star else Icons.Outlined.StarOutline,
                 contentDescription = if (row.primary.favourite) stringResource(R.string.common_remove_favourite)

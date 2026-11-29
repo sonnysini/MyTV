@@ -1832,10 +1832,6 @@ private fun ChannelListRow(
     leadingLabel: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
-    // The channel playing: a teal dot and its name in teal, as the choice in force in every panel.
-    val fg = if (focused || playing) scheme.primary else scheme.onSurface
-    val faint = if (focused) scheme.primary else scheme.onSurfaceVariant
     Row(
         Modifier
             .fillMaxWidth()
@@ -1847,68 +1843,19 @@ private fun ChannelListRow(
             .background(if (focused) focusVeil(Color.Transparent) else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
+            .padding(horizontal = app.opentv.ui.channels.CHANNEL_LINE_H_PAD, vertical = app.opentv.ui.channels.CHANNEL_LINE_V_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            model = logoUrl,
-            contentDescription = null,
-            modifier = Modifier.size(width = 56.dp, height = 28.dp).clip(RoundedCornerShape(4.dp)),
+        // The same line as the home's live list; the channel playing: a teal dot, its name in teal.
+        app.opentv.ui.channels.ChannelLine(
+            logoUrl = logoUrl,
+            name = name,
+            programme = now?.let { "${clockText(it.startUtcMillis)} – ${clockText(it.endUtcMillis)} · ${it.title}" },
+            progress = now?.progressAt(nowMillis),
+            focused = focused,
+            playing = playing,
+            leadingLabel = leadingLabel,
         )
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (playing) {
-                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
-                    Spacer(Modifier.width(7.dp))
-                }
-                Text(
-                    name,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (leadingLabel != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        leadingLabel.uppercase(),
-                        color = faint,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-            if (now != null) {
-                Text(
-                    "${clockText(now.startUtcMillis)}–${clockText(now.endUtcMillis)} · ${now.title}",
-                    fontSize = 11.sp,
-                    color = faint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(scheme.surfaceVariant),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(now.progressAt(nowMillis).coerceIn(0f, 1f))
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(scheme.primary),
-                    )
-                }
-            }
-        }
     }
 }
 
