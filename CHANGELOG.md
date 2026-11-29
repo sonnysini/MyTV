@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.69.2 — 29 November 2026
+
+- **Check for updates is reachable again.** In Settings › System › About the version row is now the
+  check itself: DOWN from the header lands on it instead of skipping to the row below.
+- **The line's expiry in Settings.** Under each Xtream provider in Settings › Sources › Providers,
+  next to its address: the date the account expires, as the panel reports it.
+
 ## 0.69.1 — 29 November 2026
 
 - **The groups without frames.** The home's groups column loses its grey boxes, like the channels
