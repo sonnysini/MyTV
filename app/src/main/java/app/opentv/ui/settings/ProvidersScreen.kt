@@ -108,7 +108,19 @@ private fun ProviderRow(
     onConfirmRemove: () -> Unit,
     onToggleEnabled: () -> Unit,
 ) {
-    val sub = if (source.enabled) "${source.kind.name} · ${hostOf(source.url)}"
+    // The line's expiry, as the Xtream panel reports it: asked once each time the page opens.
+    val context = LocalContext.current
+    val expiry by androidx.compose.runtime.produceState<Long?>(null, source.id, source.url, source.enabled) {
+        if (source.kind == SourceKind.XTREAM && source.enabled) {
+            value = runCatching {
+                app.opentv.core.ServiceLocator.get(context).xtreamApi.authenticate(source).expiryMillis
+            }.getOrNull()
+        }
+    }
+    val expires = expiry?.let {
+        stringResource(R.string.src_expires, java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(java.util.Date(it)))
+    }.orEmpty()
+    val sub = if (source.enabled) "${source.kind.name} · ${hostOf(source.url)}$expires"
     else "${stringResource(R.string.providers_disabled)} · ${hostOf(source.url)}"
     SetRow(source.name, sub, R.drawable.ic_set_hard_drives, modifier = Modifier.alpha(if (source.enabled) 1f else 0.7f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

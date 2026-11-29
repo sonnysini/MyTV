@@ -69,23 +69,25 @@ fun AboutScreen(onBack: () -> Unit) {
         }.onFailure { Toast.makeText(context, url, Toast.LENGTH_LONG).show() }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        SetRow("MyTV ${BuildConfig.VERSION_NAME}", updateLine ?: stringResource(R.string.about_based_on), R.drawable.ic_set_info) {
-            Pill(
-                stringResource(if (checking) R.string.about_checking else R.string.about_check_updates),
-                on = false,
-                enabled = !checking,
-            ) {
-                checking = true
-                updateLine = null
-                scope.launch {
-                    val graph = ServiceLocator.get(context)
-                    val update = runCatching { UpdateChecker(graph.httpClient, BuildConfig.VERSION_NAME).check() }.getOrNull()
-                    updateLine = if (update != null) context.getString(R.string.about_update_available, update.versionName)
-                    else context.getString(R.string.about_up_to_date)
-                    // The shared update prompt overlays every screen, so the install dialog shows at once.
-                    if (update != null) app.opentv.update.UpdateHub.state.value = app.opentv.update.UpdateUiState.Available(update)
-                    checking = false
-                }
+        // The whole row is the check: a pill inside it was a target DOWN from the header skipped,
+        // landing on the row below.
+        SetActionRow(
+            "MyTV ${BuildConfig.VERSION_NAME}",
+            updateLine ?: stringResource(R.string.about_based_on),
+            value = stringResource(if (checking) R.string.about_checking else R.string.about_check_updates),
+            icon = R.drawable.ic_set_info,
+            enabled = !checking,
+        ) {
+            checking = true
+            updateLine = null
+            scope.launch {
+                val graph = ServiceLocator.get(context)
+                val update = runCatching { UpdateChecker(graph.httpClient, BuildConfig.VERSION_NAME).check() }.getOrNull()
+                updateLine = if (update != null) context.getString(R.string.about_update_available, update.versionName)
+                else context.getString(R.string.about_up_to_date)
+                // The shared update prompt overlays every screen, so the install dialog shows at once.
+                if (update != null) app.opentv.update.UpdateHub.state.value = app.opentv.update.UpdateUiState.Available(update)
+                checking = false
             }
         }
         SetActionRow(stringResource(R.string.about_source_code), value = "github.com/sonnysini/MyTV", icon = R.drawable.ic_set_code) { open("https://github.com/sonnysini/MyTV") }

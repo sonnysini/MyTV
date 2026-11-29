@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.69.3 — 29 November 2026
+
+- **The groups stay bare.** The test switch for a panel behind the home's groups is gone: they keep
+  no frame and no background.
+
+## 0.69.2 — 29 November 2026
+
+- **Check for updates is reachable again.** In Settings › System › About the version row is now the
+  check itself: DOWN from the header lands on it instead of skipping to the row below.
+- **The line's expiry in Settings.** Under each Xtream provider in Settings › Sources › Providers,
+  next to its address: the date the account expires, as the panel reports it.
+
+## 0.69.1 — 29 November 2026
+
+- **The groups without frames.** The home's groups column loses its grey boxes, like the channels
+  beside it: the veil only where the focus is, the open group in bold teal. One veil on screen at a
+  time.
+
+## 0.69.0 — 29 November 2026
+
+- **One channel line everywhere.** The home's live list and the player's side panel draw the same
+  line: no frame, logo, name, what's on and its progress, the focus as a teal veil. Name 18 sp,
+  programme 16 sp, a bigger logo; the home's live list shows more channels than before. On the focused line a
+  programme too long for it scrolls once, after a second.
+- **Stats for nerds in the one panel.** The i button's panel, live and films, now has the look of the
+  other panels: off the edge, rounded, solid, the kicker and Oswald title on top. It still takes no
+  focus and leaves the picture unveiled.
+
 ## 0.68.0 — 28 November 2026
 
 - **The player's options in one panel.** Quality, Audio, Subtitles and Picture are sections of one

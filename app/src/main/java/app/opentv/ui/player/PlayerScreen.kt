@@ -8,6 +8,9 @@ package app.opentv.ui.player
 import android.os.SystemClock
 import app.opentv.ui.focusVeil
 import app.opentv.ui.PanelOswald
+import app.opentv.ui.ACTION_PANEL_WIDTH
+import app.opentv.ui.PANEL_MARGIN
+import app.opentv.ui.PANEL_RADIUS
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -20,6 +23,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
 import app.opentv.data.model.logo
 import app.opentv.ui.ChannelsViewModel
+import app.opentv.ui.channels.ChannelLine
 import app.opentv.ui.channels.GroupBadgeSlot
 import app.opentv.ui.channels.LiveGroupEntry
 import app.opentv.ui.channels.LocalLogoPack
@@ -1687,78 +1691,69 @@ internal fun StreamInfoPanel(
             add(stringResource(R.string.stream_info_net_section) to network)
         }
     }
-    val faint = Color(0xFFBFC9C4)
-    Row(modifier.fillMaxHeight()) {
-        // The edge melts into the picture, like the bottom bar's shade.
-        Box(
-            Modifier
-                .width(INFO_PANEL_EDGE)
-                .fillMaxHeight()
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
-        )
+    val scheme = MaterialTheme.colorScheme
+    val faint = scheme.onSurfaceVariant
+    // The one panel's look (ActionPanel): solid, off the edge, its corners. No veil and no focus:
+    // it's there to read while the picture plays, and stays up with the bar hidden.
+    Box(modifier.fillMaxHeight().padding(PANEL_MARGIN)) {
         Column(
             Modifier
-                .width(INFO_PANEL_WIDTH)
+                .width(ACTION_PANEL_WIDTH)
                 .fillMaxHeight()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.72f),
-                        0.4f to Color.Black.copy(alpha = 0.92f),
-                    ),
-                )
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Top))
-                .padding(start = 24.dp, end = 38.dp, top = 35.dp),
+                .clip(RoundedCornerShape(PANEL_RADIUS))
+                .background(scheme.surface)
+                .padding(start = 28.dp, end = 28.dp, top = 30.dp),
         ) {
             if (!kicker.isNullOrBlank()) Text(
                 kicker.uppercase(),
                 color = faint,
-                fontSize = 12.sp,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 2.sp,
+                letterSpacing = 1.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 (title ?: stringResource(R.string.stream_info_title)).uppercase(),
-                Modifier.padding(top = 4.dp, bottom = 4.dp),
+                Modifier.padding(top = 4.dp, bottom = 8.dp),
                 fontFamily = PanelOswald,
                 fontWeight = FontWeight.Bold,
-                fontSize = 35.sp,
-                lineHeight = 40.sp,
-                color = Color.White,
-                maxLines = 1,
+                fontSize = 24.sp,
+                lineHeight = 28.sp,
+                color = scheme.onSurface,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (info == null || (info.videoCodec == null && info.audioCodec == null)) {
                 Text(
                     stringResource(R.string.stream_info_waiting),
-                    Modifier.padding(start = 14.dp, top = 12.dp),
-                    fontSize = 16.sp,
-                    color = Color.White,
+                    Modifier.padding(top = 12.dp),
+                    fontSize = 14.sp,
+                    color = scheme.onSurface,
                 )
             }
             sections.forEach { (section, rows) ->
                 Text(
                     section.uppercase(),
-                    Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp),
-                    color = faint.copy(alpha = 0.8f),
+                    Modifier.padding(top = 14.dp, bottom = 4.dp),
+                    color = faint,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.5.sp,
                 )
                 rows.forEach { (label, value) ->
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label, fontSize = 16.sp, color = faint, maxLines = 1, softWrap = false)
+                        Text(label, fontSize = 14.sp, color = faint, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(16.dp))
                         Text(
                             value,
                             Modifier.weight(1f),
-                            fontSize = 16.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Color.White,
+                            color = scheme.onSurface,
                             textAlign = TextAlign.End,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1838,10 +1833,6 @@ private fun ChannelListRow(
     leadingLabel: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val scheme = MaterialTheme.colorScheme
-    // The channel playing: a teal dot and its name in teal, as the choice in force in every panel.
-    val fg = if (focused || playing) scheme.primary else scheme.onSurface
-    val faint = if (focused) scheme.primary else scheme.onSurfaceVariant
     Row(
         Modifier
             .fillMaxWidth()
@@ -1853,68 +1844,19 @@ private fun ChannelListRow(
             .background(if (focused) focusVeil(Color.Transparent) else Color.Transparent)
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = null, indication = null, onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 8.dp),
+            .padding(horizontal = app.opentv.ui.channels.CHANNEL_LINE_H_PAD, vertical = app.opentv.ui.channels.CHANNEL_LINE_V_PAD),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
-            model = logoUrl,
-            contentDescription = null,
-            modifier = Modifier.size(width = 56.dp, height = 28.dp).clip(RoundedCornerShape(4.dp)),
+        // The same line as the home's live list; the channel playing: a teal dot, its name in teal.
+        ChannelLine(
+            logoUrl = logoUrl,
+            name = name,
+            programme = now?.let { "${clockText(it.startUtcMillis)} – ${clockText(it.endUtcMillis)} · ${it.title}" },
+            progress = now?.progressAt(nowMillis),
+            focused = focused,
+            playing = playing,
+            leadingLabel = leadingLabel,
         )
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (playing) {
-                    Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(scheme.primary))
-                    Spacer(Modifier.width(7.dp))
-                }
-                Text(
-                    name,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (leadingLabel != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        leadingLabel.uppercase(),
-                        color = faint,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        maxLines = 1,
-                    )
-                }
-            }
-            if (now != null) {
-                Text(
-                    "${clockText(now.startUtcMillis)}–${clockText(now.endUtcMillis)} · ${now.title}",
-                    fontSize = 11.sp,
-                    color = faint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(scheme.surfaceVariant),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(now.progressAt(nowMillis).coerceIn(0f, 1f))
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(scheme.primary),
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -2243,8 +2185,6 @@ private val CHANNEL_NAME_MAX_WIDTH = 420.dp
 private val EPG_WIDTH_WITH_INFO = 650.dp
 private val CHIP_SIZE = 52.dp
 // The info panel: a shaded edge, then the read-out.
-private val INFO_PANEL_EDGE = 144.dp
-private val INFO_PANEL_WIDTH = 450.dp
 // Square-ish like every other focused thing in the app (theme/Focus.kt draws 10dp).
 internal val CHIP_RADIUS = 10.dp
 
