@@ -134,8 +134,6 @@ fun FullscreenLive(
     // Tonight's big programmes for the top of the page; none, no top.
     highlights: List<TvHighlightsRepository.Highlight> = emptyList(),
     onWatchHighlight: (TvHighlightsRepository.Highlight) -> Unit = {},
-    // TEMPORARY (test build): the groups on a solid panel like the menu bar, or bare.
-    groupsPanel: Boolean = false,
 ) {
     // Opens on the groups, so the list starts wide and the user picks a group first.
     var groupsOpen by rememberSaveable { mutableStateOf(true) }
@@ -302,17 +300,7 @@ fun FullscreenLive(
         // Whatever the lists leave cut off at the bottom fades into the page.
         Row(Modifier.weight(1f).fillMaxWidth().bottomFade()) {
             val groupsWidth = 320.dp
-            Box(
-                Modifier.width(groupsWidth).fillMaxHeight()
-                    .then(
-                        if (groupsPanel) Modifier
-                            .clip(RoundedCornerShape(app.opentv.ui.PANEL_RADIUS))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(8.dp)
-                        else Modifier,
-                    )
-                    .focusRequester(groupsFocus).focusGroup(),
-            ) {
+            Box(Modifier.width(groupsWidth).fillMaxHeight().focusRequester(groupsFocus).focusGroup()) {
                 // A new tab, a new list: it opens on the tab's current group, or picks the first.
                 androidx.compose.runtime.key(selectedTab, tabs.isEmpty()) {
                     GroupsList(

@@ -156,7 +156,6 @@ fun HomeScreen(
     val recentLiveGroups by viewModel.recentLiveGroups.collectAsStateWithLifecycle()
     val showRecentGroups by viewModel.showRecentGroups.collectAsStateWithLifecycle()
     val recentGroups = if (showRecentGroups) recentLiveGroups else emptyList()
-    val groupsPanel by settings.groupsPanel.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val rowsLoaded by viewModel.rowsLoaded.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -375,7 +374,6 @@ fun HomeScreen(
 
     if (fullscreen) {
         FullscreenLive(
-            groupsPanel = groupsPanel,
             registerNavExit = registerNavExit,
             highlights = highlights,
             onWatchHighlight = { h ->

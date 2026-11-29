@@ -61,7 +61,6 @@ fun GroupingScreen(
     val mergeSources by viewModel.mergeSources.collectAsStateWithLifecycle()
     val stripSources by viewModel.stripSources.collectAsStateWithLifecycle()
     val showRecentGroups by viewModel.showRecentGroups.collectAsStateWithLifecycle()
-    val groupsPanel by viewModel.groupsPanel.collectAsStateWithLifecycle()
     val homeCountry by viewModel.homeCountry.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val merges by viewModel.merges.collectAsStateWithLifecycle()
@@ -129,15 +128,6 @@ fun GroupingScreen(
                     stringResource(R.string.categories_recent_groups_desc),
                     checked = showRecentGroups,
                     onToggle = viewModel::setShowRecentGroups,
-                )
-            }
-            // TEMPORARY (test build): to compare the two looks of the home's groups column.
-            item(key = "groups_panel_test") {
-                SetSwitchRow(
-                    "Gruppi con sfondo (prova)",
-                    "La colonna dei gruppi in home su un fondo come la barra menu, oppure senza",
-                    checked = groupsPanel,
-                    onToggle = viewModel::setGroupsPanel,
                 )
             }
 
