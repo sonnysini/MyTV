@@ -193,8 +193,8 @@ class PlayerController(
      */
     private val loadErrorPolicy = object : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
-            // Before the first picture, a server that never answered the connection is dead, not busy:
-            // ask again straight away (the panel's redirect often lands on another server), once.
+            // Before the first picture, a server that never answered the connection is dead, not busy: skip it.
+            // (Asking again straight away was tried: the panel kept sending it to the same dead server.)
             if (!pictureSinceTune && isConnectFailure(info.exception)) {
                 app.opentv.core.EventLog.log("player", "connect failed (attempt ${info.errorCount})")
                 return if (info.errorCount <= CONNECT_RETRIES) 0L else C_TIME_UNSET
@@ -656,7 +656,7 @@ class PlayerController(
         const val MAX_AUTO_RESTARTS = 3
         const val AUTO_RESTART_DELAY_MILLIS = 1_500L
         /** Immediate re-asks of a source whose server didn't answer, before it counts as failed. */
-        const val CONNECT_RETRIES = 1
+        const val CONNECT_RETRIES = 0
 
         /**
          * Larger than ExoPlayer's defaults. IPTV sources are much twitchier than a CDN, and a
