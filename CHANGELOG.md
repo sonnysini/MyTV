@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.69.5 — 30 November 2026
+
+- **A dead channel stops reloading.** When every source of a channel answers with an error (MS Motor
+  TV, both feeds 404) the player no longer retries forever: each silent restart used to reset the
+  failure count, so the limit of three was never reached and the restarts piled up, reloading
+  several times a second. Now it gives up after three tries and shows "channel not available".
+
 ## 0.69.4 — 30 November 2026
 
 - **No more "EPG non disponibile".** Fillers that guides publish when they have nothing for a
