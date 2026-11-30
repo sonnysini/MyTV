@@ -23,6 +23,7 @@ import app.opentv.data.model.Source
 import app.opentv.data.model.TimeShift
 import app.opentv.data.parser.ChannelCountry
 import app.opentv.data.parser.ChannelNameNormalizer
+import app.opentv.data.parser.GuidePlaceholder
 import app.opentv.data.parser.XmltvParser
 import app.opentv.data.remote.XtreamApi
 import java.io.BufferedInputStream
@@ -142,7 +143,7 @@ class EpgRepository(
             return TimeShift.shift(upcoming(base, nowUtcMillis - offset, limit), offset, epgChannelId)
         }
         // Over-fetch: two guides can carry the same id, and only one of them is shown.
-        return onePerChannel(programmeDao.upcoming(epgChannelId, nowUtcMillis, limit * 3)).take(limit)
+        return onePerChannel(programmeDao.upcoming(epgChannelId, nowUtcMillis, limit * 3), nowUtcMillis).take(limit)
     }
 
     // ---- Feed management -------------------------------------------------------------------
@@ -264,6 +265,8 @@ class EpgRepository(
         run {
             ensureFeeds()
             maybeAutoEnableRegionalFeed()
+            // Guides synced by older versions still hold the filler: clear it every run.
+            programmeDao.deleteTitled(GuidePlaceholder.TITLES.toList())
 
             var succeeded = 0
             var failed = 0
@@ -785,12 +788,22 @@ class EpgRepository(
          * the guide that reads like a schedule: most entries, minus the ones that start before
          * the previous one ended. A provider copy listing every slot twice an hour apart has
          * more entries than the clean guide, and must not win on that.
+         *
+         * Guides that say what is on at [nowUtcMillis] go first: a fuller guide with a hole
+         * right now must not blank the channel while another guide knows the answer.
          */
-        fun onePerChannel(programmes: List<Programme>): List<Programme> {
+        fun onePerChannel(
+            programmes: List<Programme>,
+            nowUtcMillis: Long = System.currentTimeMillis(),
+        ): List<Programme> {
             if (programmes.isEmpty()) return programmes
             val byFeed = programmes.groupBy { it.feedId }
             if (byFeed.size == 1) return programmes
-            val best = byFeed.maxBy { (_, list) -> scheduleScore(list) }.key
+            val covering = byFeed.filterValues { list ->
+                list.any { it.startUtcMillis <= nowUtcMillis && it.endUtcMillis > nowUtcMillis }
+            }
+            val pool = covering.ifEmpty { byFeed }
+            val best = pool.maxBy { (_, list) -> scheduleScore(list) }.key
             return programmes.filter { it.feedId == best }
         }
 

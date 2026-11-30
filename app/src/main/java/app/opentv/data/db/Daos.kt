@@ -559,6 +559,10 @@ interface ProgrammeDao {
     @Query("DELETE FROM programmes WHERE endUtcMillis < :beforeUtcMillis")
     suspend fun deleteEndedBefore(beforeUtcMillis: Long)
 
+    /** Drops filler rows ("EPG non disponibile"…) stored before the parser learnt to skip them. */
+    @Query("DELETE FROM programmes WHERE lower(trim(title)) IN (:titles)")
+    suspend fun deleteTitled(titles: List<String>)
+
     @Query("DELETE FROM programmes WHERE feedId = :feedId")
     suspend fun deleteForFeed(feedId: Long)
 }

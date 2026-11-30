@@ -81,6 +81,9 @@ object XmltvParser {
 
                     "programme" -> {
                         val programme = readProgramme(parser, feedId)
+                            // A provider's "EPG non disponibile" filler is not a programme: kept,
+                            // it hides the real schedule another guide has for the same hours.
+                            ?.takeUnless { GuidePlaceholder.isPlaceholder(it.title) }
                         if (programme != null) {
                             programmeCount++
                             onProgramme(programme)

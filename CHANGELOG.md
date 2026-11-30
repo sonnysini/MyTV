@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.69.4 — 30 November 2026
+
+- **No more "EPG non disponibile".** Fillers that guides publish when they have nothing for a
+  channel ("EPG non disponibile", "Programmazione non disponibile", "No Data"…) are no longer stored
+  as programmes, and the ones already saved are cleared at the next guide check. They were hiding
+  the real schedule another guide had for the same channel: Rai 1 at midnight, Rai 4K, SkyTG24…
+- **The guide that knows what's on now wins.** When two guides carry the same channel, the one with
+  a programme for the current time is preferred over a fuller one with a hole right now.
+
 ## 0.69.3 — 29 November 2026
 
 - **The groups stay bare.** The test switch for a panel behind the home's groups is gone: they keep
