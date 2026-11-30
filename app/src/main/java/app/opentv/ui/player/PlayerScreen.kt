@@ -198,7 +198,7 @@ fun PlayerScreen(
     val subtitlesDefault by settings.subtitlesEnabled.collectAsStateWithLifecycle()
     val controller = remember {
         PlayerController(
-            context, scope, graph.streamingHttpClient,
+            context, scope, graph.liveHttpClient,
             subtitlesEnabled = settings.subtitlesEnabled.value,
             // Opt-in shallow DVR so the transport's pause/rewind actually holds on a live stream.
             dvr = settings.livePauseEnabled.value,
