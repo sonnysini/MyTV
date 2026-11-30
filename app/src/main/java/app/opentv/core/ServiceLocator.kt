@@ -33,6 +33,9 @@ object ServiceLocator {
 
     @Volatile private var instance: Graph? = null
 
+    /** See [Graph.liveHttpClient]. */
+    const val LIVE_CONNECT_TIMEOUT_MILLIS = 1_000L
+
     fun get(context: Context): Graph =
         instance ?: synchronized(this) {
             instance ?: Graph(context.applicationContext).also { instance = it }
@@ -72,6 +75,19 @@ object ServiceLocator {
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .retryOnConnectionFailure(true)
+                .build()
+        }
+
+        /**
+         * The live player's client: like [streamingHttpClient] but gives up on opening a connection
+         * after [LIVE_CONNECT_TIMEOUT_MILLIS]. A provider's panel redirects each request to one of
+         * several streaming servers; a dead one never answers the connection at all (a live one does
+         * in well under 100 ms), and waiting the default 15 s for it is what made a dead source cost
+         * the whole fallback wait. Failing fast lets the player ask again and land elsewhere.
+         */
+        val liveHttpClient: OkHttpClient by lazy {
+            streamingHttpClient.newBuilder()
+                .connectTimeout(LIVE_CONNECT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
                 .build()
         }
 

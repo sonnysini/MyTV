@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.69.6 — 30 November 2026
+
+- **Dead sources are skipped faster.** A provider's panel sends each request to one of several
+  streaming servers, and a dead one never answers the connection: the player used to wait the whole
+  fallback time on it. Now a connection that doesn't open within a second counts as failed and the
+  next source is tried straight away.
+
 ## 0.69.5 — 30 November 2026
 
 - **A dead channel stops reloading.** When every source of a channel answers with an error (MS Motor

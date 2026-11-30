@@ -150,6 +150,9 @@ class PlayerController(
     @Volatile private var videoDecoderName: String? = null
     @Volatile private var audioDecoderName: String? = null
 
+    /** The current tune has reached a picture; until then a dead server is skipped fast. */
+    @Volatile private var pictureSinceTune = false
+
     /**
      * Held so the User-Agent can be swapped per source before each tune.
      *
@@ -190,6 +193,12 @@ class PlayerController(
      */
     private val loadErrorPolicy = object : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            // Before the first picture, a server that never answered the connection is dead, not busy: skip it.
+            // (Asking again straight away was tried: the panel kept sending it to the same dead server.)
+            if (!pictureSinceTune && isConnectFailure(info.exception)) {
+                app.opentv.core.EventLog.log("player", "connect failed (attempt ${info.errorCount})")
+                return if (info.errorCount <= CONNECT_RETRIES) 0L else C_TIME_UNSET
+            }
             val statusCode =
                 (info.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
 
@@ -202,6 +211,19 @@ class PlayerController(
         }
 
         override fun getMinimumLoadableRetryCount(dataType: Int): Int = MAX_LOAD_RETRIES
+
+        /** The connection itself didn't open (timed out or refused), as opposed to a slow or bad answer. */
+        private fun isConnectFailure(error: Throwable): Boolean {
+            if ((error as? HttpDataSource.HttpDataSourceException)?.type != HttpDataSource.HttpDataSourceException.TYPE_OPEN) {
+                return false
+            }
+            var cause: Throwable? = error
+            while (cause != null) {
+                if (cause is java.net.SocketTimeoutException || cause is java.net.ConnectException) return true
+                cause = cause.cause
+            }
+            return false
+        }
 
         private fun backoffFor(errorCount: Int): Long =
             if (errorCount > MAX_LOAD_RETRIES) C_TIME_UNSET
@@ -302,6 +324,7 @@ class PlayerController(
                         Player.STATE_BUFFERING -> State.Buffering(title)
                         Player.STATE_READY -> {
                             consecutiveFailures = 0
+                            pictureSinceTune = true
                             State.Playing(title)
                         }
                         Player.STATE_IDLE -> _state.value
@@ -352,6 +375,7 @@ class PlayerController(
         // reaches the player, so we never stack prepares.
         switchJob?.cancel()
         current = request
+        pictureSinceTune = false
         lastFramePtsUs = C.TIME_UNSET
         frameStepsUs.clear()
         player.setVideoFrameMetadataListener(frameListener)
@@ -631,6 +655,8 @@ class PlayerController(
         const val MAX_LOAD_RETRIES = 5
         const val MAX_AUTO_RESTARTS = 3
         const val AUTO_RESTART_DELAY_MILLIS = 1_500L
+        /** Immediate re-asks of a source whose server didn't answer, before it counts as failed. */
+        const val CONNECT_RETRIES = 0
 
         /**
          * Larger than ExoPlayer's defaults. IPTV sources are much twitchier than a CDN, and a
