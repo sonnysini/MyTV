@@ -137,6 +137,8 @@ class PlayerController(
     val tracks: StateFlow<Tracks> = _tracks.asStateFlow()
 
     private var switchJob: Job? = null
+    /** The one pending silent restart after an error; never more than one in flight. */
+    private var restartJob: Job? = null
     private var current: Request? = null
     private var consecutiveFailures = 0
 
@@ -320,10 +322,13 @@ class PlayerController(
                     )
                     // One silent restart covers the common case of a provider dropping the
                     // connection when another device on the account starts streaming.
+                    // The restart keeps the failure count, so a stream that is simply gone (404) gives
+                    // up after MAX_AUTO_RESTARTS instead of reloading forever.
+                    restartJob?.cancel()
                     if (consecutiveFailures < MAX_AUTO_RESTARTS && request != null) {
-                        scope.launch {
+                        restartJob = scope.launch {
                             delay(AUTO_RESTART_DELAY_MILLIS)
-                            if (current == request) play(request, debounce = false)
+                            if (current == request) start(request, debounce = false, keepFailures = true)
                         }
                     }
                 }
@@ -337,6 +342,12 @@ class PlayerController(
      * that rapid presses collapse into a single tune. Pass false for a deliberate selection.
      */
     fun play(request: Request, debounce: Boolean = true) {
+        restartJob?.cancel()
+        start(request, debounce, keepFailures = false)
+    }
+
+    /** [keepFailures] is set only by the silent restart: a new or retried request starts the count afresh. */
+    private fun start(request: Request, debounce: Boolean, keepFailures: Boolean) {
         // Cancelling here is what makes fast channel-changing safe: the previous switch never
         // reaches the player, so we never stack prepares.
         switchJob?.cancel()
@@ -348,7 +359,7 @@ class PlayerController(
         switchJob = scope.launch {
             if (debounce) delay(switchDebounceMillis)
 
-            consecutiveFailures = 0
+            if (!keepFailures) consecutiveFailures = 0
             httpFactory.setDefaultRequestProperties(mapOf("User-Agent" to request.userAgent))
             bytesLoaded.set(0)
             fileBytes = -1L
@@ -587,6 +598,7 @@ class PlayerController(
     }
 
     fun stop() {
+        restartJob?.cancel()
         switchJob?.cancel()
         current = null
         player.stop()
@@ -595,6 +607,7 @@ class PlayerController(
     }
 
     fun release() {
+        restartJob?.cancel()
         switchJob?.cancel()
         player.release()
     }
