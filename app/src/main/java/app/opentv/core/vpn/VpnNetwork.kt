@@ -58,7 +58,8 @@ private class VpnSocket(private val vpn: VpnManager) : Socket() {
             return
         }
         val port = vpn.proxyPort()
-        super.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), timeout)
+        // 127.0.0.1 spelled out: Android's getLoopbackAddress() is ::1, where the tunnel does not listen.
+        super.connect(InetSocketAddress(LOOPBACK_V4, port), timeout)
         val previous = soTimeout
         // The far side's connect happens during the handshake: the caller's connect timeout
         // bounds it, so a dead server is still given up on as quickly as without the VPN.
@@ -75,6 +76,7 @@ private class VpnSocket(private val vpn: VpnManager) : Socket() {
 
     private companion object {
         const val HANDSHAKE_TIMEOUT_MILLIS = 15_000
+        val LOOPBACK_V4: InetAddress = InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1))
     }
 }
 
