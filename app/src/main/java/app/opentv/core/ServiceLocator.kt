@@ -48,8 +48,13 @@ object ServiceLocator {
 
         val database: OpenTvDatabase by lazy { OpenTvDatabase.build(context) }
 
+        /** The in-app VPN; every client below routes through it while it is switched on. */
+        val vpn: app.opentv.core.vpn.VpnManager by lazy { app.opentv.core.vpn.VpnManager(appContext, settings) }
+
         val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
+                .dns(app.opentv.core.vpn.VpnDns(vpn))
+                .socketFactory(app.opentv.core.vpn.VpnSocketFactory(vpn))
                 .connectTimeout(15, TimeUnit.SECONDS)
                 // Generous: catalogue endpoints on a busy panel can take a long time to
                 // produce 40,000 rows, and timing out mid-list is worse than waiting.
@@ -58,6 +63,9 @@ object ServiceLocator {
                 .retryOnConnectionFailure(true)
                 .followRedirects(true)
                 .build()
+                // Every client is built from this one and shares its pool: a route change (VPN on or
+                // off, another server) drops the pooled connections so none keeps the old route.
+                .also { client -> vpn.onRouteChange = { client.connectionPool.evictAll() } }
         }
 
         /**

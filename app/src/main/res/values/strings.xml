@@ -998,4 +998,24 @@
     <string name="settings_favorite_team_title">Your team</string>
     <string name="settings_favorite_team_subtitle">The first tab of the football calendar</string>
     <string name="settings_favorite_team_none">None</string>
+    <string name="settings_vpn_title">VPN</string>
+    <string name="settings_vpn_subtitle">A tunnel inside the app only, with a NordVPN token or any WireGuard file</string>
+    <string name="vpn_note">On, everything the app fetches from the internet goes through a WireGuard tunnel run inside the app: no VPN app to switch on and off, the rest of the TV is untouched. Your home network stays direct. If the tunnel stops working the app moves to another fast server; it never falls back to the plain connection.</string>
+    <string name="vpn_switch">VPN</string>
+    <string name="vpn_secret_label">NordVPN token or WireGuard file</string>
+    <string name="vpn_secret_hint">A whole WireGuard file is easiest to paste from the phone page (Channels › Manage on phone or laptop)</string>
+    <string name="vpn_token_label">NordVPN access token</string>
+    <string name="vpn_secret_none">Not set</string>
+    <string name="vpn_secret_token">NordVPN token</string>
+    <string name="vpn_secret_conf">WireGuard file</string>
+    <string name="vpn_save">Save</string>
+    <string name="vpn_saved">VPN saved</string>
+    <string name="vpn_state_connecting">Connecting…</string>
+    <string name="vpn_state_connected">Connected · %1$s</string>
+    <string name="vpn_state_connected_load">Connected · %1$s · load %2$d%%</string>
+    <string name="vpn_switching">VPN: switching server…</string>
+    <string name="vpn_back">VPN connected again</string>
+    <string name="vpn_unreachable">VPN not reachable</string>
+    <string name="vpn_bad_token">VPN: token not accepted</string>
+    <string name="vpn_bad_config">VPN: the WireGuard file is not valid</string>
 </resources>

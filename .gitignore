@@ -16,3 +16,7 @@ captures/
 
 # Kotlin compiler transient logs
 .kotlin/
+
+# Built from vpn/ by gomobile (CI, or by hand: see vpn/README.md)
+app/libs/wgtunnel.aar
+app/libs/wgtunnel-sources.jar
