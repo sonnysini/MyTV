@@ -93,9 +93,21 @@ class VpnManager(context: Context, private val settings: AppSettings) {
 
     init {
         scope.launch {
+            var first = true
             combine(settings.vpnEnabled, settings.vpnSecret) { on, secret -> on to secret }
                 .distinctUntilChanged()
-                .collect { reset() }
+                .collect {
+                    // The settings as they were at start: only warm up. Traffic may already have
+                    // brought the tunnel up by now, and a reset would tear it down for nothing.
+                    if (first) {
+                        first = false
+                        if (active) {
+                            runCatching { ensureUp() }
+                        }
+                    } else {
+                        reset()
+                    }
+                }
         }
         scope.launch { monitor() }
     }
