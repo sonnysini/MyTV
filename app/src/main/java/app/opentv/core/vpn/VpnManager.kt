@@ -1,0 +1,351 @@
+/*
+ * This file is part of OpenTV.
+ * Copyright (C) 2026 The OpenTV Contributors
+ * Licensed under the GNU General Public License v3.0 or later.
+ */
+package app.opentv.core.vpn
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import app.opentv.R
+import app.opentv.core.AppSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.io.IOException
+import java.net.InetAddress
+import java.net.UnknownHostException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/**
+ * The in-app VPN: a WireGuard tunnel that lives inside the app (no system VPN, no permission, no
+ * other app affected) and carries everything the app fetches from the internet while the switch
+ * in settings is on.
+ *
+ * - Brought up on demand by the first connection after the switch is turned on (and warmed up
+ *   right away), torn down when the switch goes off or the token changes.
+ * - NordVPN token: the account key is fetched once, then the recommended Italian servers are
+ *   asked for; of the best three the quickest to answer through the tunnel is used, the others are
+ *   kept as spares.
+ * - A server that stops answering is swapped for the next one, with a short notice on screen.
+ * - No fallback to the direct connection, ever: with the switch on and no server reachable,
+ *   connections fail ("VPN not reachable") until one comes back.
+ */
+class VpnManager(context: Context, private val settings: AppSettings) {
+
+    sealed interface State {
+        data object Off : State
+        data object Connecting : State
+        data class Connected(val label: String, val load: Int?) : State
+        data class Failed(val reason: Reason) : State
+    }
+
+    enum class Reason { BAD_TOKEN, BAD_CONFIG, UNREACHABLE }
+
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val main = Handler(Looper.getMainLooper())
+    private val lock = ReentrantLock()
+
+    /** The NordVPN API and endpoint lookups go out directly, never through the tunnel. */
+    private val direct = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .build()
+    private val nord = NordApi(direct)
+
+    private val _state = MutableStateFlow<State>(State.Off)
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    /** Called when traffic changes route (on/off, new server): pooled connections must be dropped. */
+    @Volatile var onRouteChange: () -> Unit = {}
+
+    /** The SOCKS5 password the tunnel's loopback listener expects; new each process. */
+    val secret: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    @Volatile private var port = 0
+    @Volatile private var lastOk = 0L
+    @Volatile private var lastUse = 0L
+    @Volatile private var failedAt = 0L
+    @Volatile private var generation = 0
+    private var current: TunnelSpec? = null
+    private val spares = ArrayDeque<TunnelSpec>()
+    private val tried = HashSet<String>()
+
+    /** True while the switch is on and something to connect with is set: traffic must go through. */
+    val active: Boolean get() = settings.vpnEnabled.value && settings.vpnSecret.value.isNotBlank()
+
+    init {
+        scope.launch {
+            var first = true
+            combine(settings.vpnEnabled, settings.vpnSecret) { on, secret -> on to secret }
+                .distinctUntilChanged()
+                .collect {
+                    // The settings as they were at start: only warm up. Traffic may already have
+                    // brought the tunnel up by now, and a reset would tear it down for nothing.
+                    if (first) {
+                        first = false
+                        if (active) {
+                            runCatching { ensureUp() }
+                        }
+                    } else {
+                        reset()
+                    }
+                }
+        }
+        scope.launch { monitor() }
+    }
+
+    // ---- Used by the HTTP stack ----------------------------------------------------------------
+
+    /** Resolves [host] through the tunnel (bringing it up if needed). */
+    fun lookup(host: String): List<InetAddress> {
+        ensureUp()
+        val now = System.currentTimeMillis()
+        dnsCache[host]?.let { (at, addresses) -> if (now - at < DNS_CACHE_MILLIS) return addresses }
+        val found = try {
+            wgtunnel.Wgtunnel.lookup(host, LOOKUP_TIMEOUT_MILLIS)
+        } catch (e: Exception) {
+            suspect()
+            throw UnknownHostException("$host (VPN): ${e.message}")
+        }
+        return found.split(',').filter { it.isNotBlank() }.map { InetAddress.getByName(it) }
+            .also { dnsCache[host] = now to it }
+    }
+
+    /** Names resolved through the tunnel, briefly: zapping asks for the same stream hosts over and over. */
+    private val dnsCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<InetAddress>>>()
+
+    /** The loopback port of the tunnel's SOCKS5 listener (bringing the tunnel up if needed). */
+    fun proxyPort(): Int = ensureUp()
+
+    // ---- Lifecycle -----------------------------------------------------------------------------
+
+    private fun reset() {
+        lock.withLock {
+            generation++
+            dnsCache.clear()
+            stopTunnel()
+            spares.clear()
+            tried.clear()
+            current = null
+            failedAt = 0L
+            _state.value = if (active) State.Connecting else State.Off
+        }
+        onRouteChange()
+        // Warm up at once so the first channel does not pay for the handshake.
+        if (active) scope.launch { runCatching { ensureUp() } }
+    }
+
+    private fun ensureUp(): Int {
+        if (!active) throw IOException("VPN off")
+        val now = System.currentTimeMillis()
+        lastUse = now
+        val p = port
+        if (p > 0 && now - lastOk < FRESH_MILLIS) return p
+        lock.withLock {
+            if (!active) throw IOException("VPN off")
+            if (port > 0) {
+                // Unused for a while: make sure the server still answers before handing it out.
+                if (check()) return port
+                failover()
+                if (port > 0) return port
+                throw IOException(appContext.getString(R.string.vpn_unreachable))
+            }
+            if (System.currentTimeMillis() - failedAt < RETRY_MILLIS) {
+                throw IOException(appContext.getString(R.string.vpn_unreachable))
+            }
+            connect()
+            if (port > 0) return port
+            throw IOException(appContext.getString(R.string.vpn_unreachable))
+        }
+    }
+
+    /** First connection: the candidate servers, the quickest of the best few, the rest as spares. Under [lock]. */
+    private fun connect() {
+        _state.value = State.Connecting
+        val candidates = try {
+            candidates()
+        } catch (e: NordApi.BadTokenException) {
+            return fail(Reason.BAD_TOKEN)
+        } catch (e: IllegalArgumentException) {
+            return fail(Reason.BAD_CONFIG)
+        } catch (e: Exception) {
+            Log.w(TAG, "server list: ${e.message}")
+            return fail(Reason.UNREACHABLE)
+        }
+        if (candidates.isEmpty()) return fail(Reason.UNREACHABLE)
+
+        // The quickest to answer of the first three (NordVPN's own best picks).
+        val timed = candidates.take(RANKED).mapNotNull { spec ->
+            val t0 = System.nanoTime()
+            if (start(spec) && check()) spec to (System.nanoTime() - t0) else null
+        }.sortedBy { it.second }
+        val ordered = timed.map { it.first } + candidates.filter { c -> timed.none { it.first === c } }
+        spares.clear()
+        spares.addAll(ordered)
+        if (!useNextSpare()) fail(Reason.UNREACHABLE)
+    }
+
+    /** The current server stopped answering: the next one, with a notice. Under [lock]. */
+    private fun failover() {
+        val from = current
+        Log.w(TAG, "server ${from?.label} not answering, switching")
+        toast(R.string.vpn_switching)
+        stopTunnel()
+        if (useNextSpare()) return
+        // Spares used up: ask for a fresh list once (it may name servers not seen yet).
+        val fresh = runCatching { candidates() }.getOrDefault(emptyList()).filter { it.endpointHost !in tried }
+        spares.addAll(fresh)
+        if (!useNextSpare()) fail(Reason.UNREACHABLE)
+    }
+
+    private fun useNextSpare(): Boolean {
+        while (spares.isNotEmpty()) {
+            val spec = spares.removeFirst()
+            tried += spec.endpointHost
+            if (start(spec) && check()) {
+                current = spec
+                failedAt = 0L
+                _state.value = State.Connected(spec.label, spec.load)
+                Log.i(TAG, "connected to ${spec.label}")
+                onRouteChange()
+                return true
+            }
+        }
+        stopTunnel()
+        return false
+    }
+
+    private fun fail(reason: Reason) {
+        stopTunnel()
+        current = null
+        failedAt = System.currentTimeMillis()
+        _state.value = State.Failed(reason)
+        onRouteChange()
+        toast(
+            when (reason) {
+                Reason.BAD_TOKEN -> R.string.vpn_bad_token
+                Reason.BAD_CONFIG -> R.string.vpn_bad_config
+                Reason.UNREACHABLE -> R.string.vpn_unreachable
+            },
+        )
+    }
+
+    /** The servers to try, best first. Network calls: runs on an IO thread. */
+    private fun candidates(): List<TunnelSpec> {
+        val secretText = settings.vpnSecret.value
+        if (WireGuardConf.looksLikeConf(secretText)) return listOf(WireGuardConf.parse(secretText))
+        val key = nordKey(secretText)
+        return nord.servers().map { it.copy(privateKey = key) }
+    }
+
+    private fun nordKey(token: String): String {
+        val tag = sha256(token)
+        val cached = settings.vpnKeyCache
+        if (cached.startsWith("$tag:")) return cached.substringAfter(':')
+        val key = nord.privateKey(token)
+        settings.vpnKeyCache = "$tag:$key"
+        return key
+    }
+
+    private fun start(spec: TunnelSpec): Boolean = try {
+        val ip = InetAddress.getByName(spec.endpointHost).hostAddress ?: spec.endpointHost
+        port = wgtunnel.Wgtunnel.start(
+            spec.addresses.joinToString(","), spec.dns.joinToString(","), spec.uapi(ip), spec.mtu.toLong(), secret,
+        ).toInt()
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "start ${spec.label}: ${e.message}")
+        port = 0
+        false
+    }
+
+    private fun check(): Boolean {
+        if (port <= 0) return false
+        return try {
+            wgtunnel.Wgtunnel.check(CHECK_TIMEOUT_MILLIS)
+            lastOk = System.currentTimeMillis()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun stopTunnel() {
+        port = 0
+        lastOk = 0L
+        runCatching { wgtunnel.Wgtunnel.stop() }
+    }
+
+    /** A lookup through the tunnel failed: check now rather than at the next round. */
+    private fun suspect() {
+        lastOk = 0L
+        scope.launch { runCatching { lock.withLock { if (port > 0 && !check()) failover() } } }
+    }
+
+    /**
+     * Every [MONITOR_MILLIS] while the app is in use: a tunnel that no longer answers twice in a
+     * row moves to the next server; one that failed altogether is retried until one answers again.
+     */
+    private suspend fun monitor() {
+        while (true) {
+            delay(MONITOR_MILLIS)
+            if (!active || System.currentTimeMillis() - lastUse > IDLE_MILLIS) continue
+            val gen = generation
+            runCatching {
+                lock.withLock {
+                    if (gen != generation || !active) return@withLock
+                    when {
+                        port > 0 -> if (!check()) {
+                            Thread.sleep(2_000)
+                            if (!check()) failover()
+                        }
+                        _state.value is State.Failed && (_state.value as State.Failed).reason == Reason.UNREACHABLE -> {
+                            connect()
+                            if (port > 0) toast(R.string.vpn_back)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun toast(res: Int) {
+        main.post { Toast.makeText(appContext, res, Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+
+    private companion object {
+        const val TAG = "MyTV-VPN"
+        const val LOOKUP_TIMEOUT_MILLIS = 5_000L
+        const val CHECK_TIMEOUT_MILLIS = 4_000L
+        const val DNS_CACHE_MILLIS = 60_000L
+        /** A server that answered this recently is handed out without asking again. */
+        const val FRESH_MILLIS = 90_000L
+        /** After every server failed, new connections fail at once for this long (no hammering). */
+        const val RETRY_MILLIS = 15_000L
+        const val MONITOR_MILLIS = 30_000L
+        /** No traffic for this long: the monitor stops checking (TV off, app in the background). */
+        const val IDLE_MILLIS = 5 * 60_000L
+        const val RANKED = 3
+    }
+}

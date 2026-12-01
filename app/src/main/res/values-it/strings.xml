@@ -948,4 +948,24 @@
     <string name="settings_favorite_team_title">Squadra del cuore</string>
     <string name="settings_favorite_team_subtitle">La prima scheda del calendario Calcio</string>
     <string name="settings_favorite_team_none">Nessuna</string>
+    <string name="settings_vpn_title">VPN</string>
+    <string name="settings_vpn_subtitle">Un tunnel solo dentro l\'app, con token NordVPN o un file WireGuard qualsiasi</string>
+    <string name="vpn_note">Accesa, tutto quello che l\'app scarica da internet passa in un tunnel WireGuard che gira dentro l\'app: nessuna app VPN da accendere e spegnere, il resto della TV non viene toccato. La rete di casa resta diretta. Se il tunnel smette di funzionare l\'app passa a un altro server veloce; non torna mai al collegamento diretto.</string>
+    <string name="vpn_switch">VPN</string>
+    <string name="vpn_secret_label">Token NordVPN o file WireGuard</string>
+    <string name="vpn_secret_hint">Un file WireGuard intero si incolla più comodamente dalla pagina sul telefono (Canali › Gestisci da telefono o computer)</string>
+    <string name="vpn_token_label">Token di accesso NordVPN</string>
+    <string name="vpn_secret_none">Non impostato</string>
+    <string name="vpn_secret_token">Token NordVPN</string>
+    <string name="vpn_secret_conf">File WireGuard</string>
+    <string name="vpn_save">Salva</string>
+    <string name="vpn_saved">VPN salvata</string>
+    <string name="vpn_state_connecting">Connessione…</string>
+    <string name="vpn_state_connected">Connessa · %1$s</string>
+    <string name="vpn_state_connected_load">Connessa · %1$s · carico %2$d%%</string>
+    <string name="vpn_switching">VPN: cambio server…</string>
+    <string name="vpn_back">VPN di nuovo connessa</string>
+    <string name="vpn_unreachable">VPN non raggiungibile</string>
+    <string name="vpn_bad_token">VPN: token non accettato</string>
+    <string name="vpn_bad_config">VPN: il file WireGuard non è valido</string>
 </resources>

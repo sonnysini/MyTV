@@ -14,8 +14,8 @@ android {
         applicationId = "app.opentv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 157
-        versionName = "0.69.6"
+        versionCode = 158
+        versionName = "0.70.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -146,6 +146,9 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
+    // The in-app VPN's WireGuard tunnel (Go, vpn/): built by gomobile into this AAR before Gradle
+    // runs — CI does it, locally see vpn/README.md.
+    implementation(files("libs/wgtunnel.aar"))
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)

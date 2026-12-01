@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.70.0 — 1 December 2026
+
+- **VPN inside the app.** Settings › Sources › VPN: a switch and, under it, a NordVPN access token
+  (or a whole WireGuard file from any other service). On, everything the app fetches goes through a
+  WireGuard tunnel that runs inside the app itself: no VPN app to remember to switch on and off, no
+  system VPN permission, nothing else on the TV affected. Addresses on the home network stay direct.
+  With a NordVPN token the app picks the quickest of the best Italian servers; if the server stops
+  answering it moves to the next one ("VPN: switching server…"). It never falls back to the plain
+  connection: with the switch on and no server reachable, channels don't start. The token can also
+  be pasted from the phone page (Manage on phone or laptop › VPN).
+
 ## 0.69.6 — 30 November 2026
 
 - **Dead sources are skipped faster.** A provider's panel sends each request to one of several

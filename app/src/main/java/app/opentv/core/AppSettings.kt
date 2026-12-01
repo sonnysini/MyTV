@@ -928,6 +928,39 @@ class AppSettings private constructor(context: Context) {
         _tmdbApiKey.value = trimmed
     }
 
+    // ---- In-app VPN ---------------------------------------------------------------------------
+
+    /**
+     * The in-app VPN switch. On, everything the app fetches from the internet goes through a
+     * WireGuard tunnel run inside the app itself ([app.opentv.core.vpn.VpnManager]); local
+     * addresses stay direct. Off, the [vpnSecret] row is not even reachable.
+     */
+    private val _vpnEnabled = pref { prefs.getBoolean(KEY_VPN_ENABLED, false) }
+    val vpnEnabled: StateFlow<Boolean> = _vpnEnabled.asStateFlow()
+
+    fun setVpnEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VPN_ENABLED, enabled).apply()
+        _vpnEnabled.value = enabled
+    }
+
+    /**
+     * What the VPN connects with: a NordVPN access token, or a whole WireGuard configuration file
+     * from any other service. On-device only and never in a settings backup, like a password.
+     */
+    private val _vpnSecret = pref { prefs.getString(KEY_VPN_SECRET, "").orEmpty() }
+    val vpnSecret: StateFlow<String> = _vpnSecret.asStateFlow()
+
+    fun setVpnSecret(secret: String) {
+        val trimmed = secret.trim()
+        prefs.edit().putString(KEY_VPN_SECRET, trimmed).apply()
+        _vpnSecret.value = trimmed
+    }
+
+    /** NordVPN's WireGuard key fetched for a token, cached as "sha256(token):key" — one call per token. */
+    var vpnKeyCache: String
+        get() = prefs.getString(KEY_VPN_KEY_CACHE, "").orEmpty()
+        set(value) { prefs.edit().putString(KEY_VPN_KEY_CACHE, value).apply() }
+
     // ---- Stremio add-ons ---------------------------------------------------------------------
 
     /**
@@ -1154,6 +1187,9 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_NAS_AUTO_SYNC = "nas_auto_sync"
         private const val KEY_VOD_SYNCED_AT = "vod_synced_at"
         private const val KEY_TMDB_KEY = "tmdb_api_key"
+        private const val KEY_VPN_ENABLED = "vpn_enabled"
+        private const val KEY_VPN_SECRET = "vpn_secret"
+        private const val KEY_VPN_KEY_CACHE = "vpn_key_cache"
         private const val KEY_STREMIO_ADDONS = "stremio_addons"
         private const val KEY_PAD_START = "rec_pad_start_min"
         private const val KEY_PAD_END = "rec_pad_end_min"

@@ -263,6 +263,10 @@ class ManagerServer(
 
             method == "POST" && path == "/logopack" -> handleLogoPack(output, body)
 
+            method == "GET" && path == "/vpn" -> writeJson(output, VpnDto.serializer(), vpnDto())
+
+            method == "POST" && path == "/vpn" -> handleVpn(output, body)
+
             method == "POST" && path == "/recording/test" -> handleRecordingTest(output, body)
 
             method == "POST" && path == "/source" -> handleAddSource(output, body)
@@ -618,6 +622,26 @@ class ManagerServer(
         writeJson(output, LogoPackDto.serializer(), logoPackDto(error))
     }
 
+    /** The VPN card: the switch, whether a token/config is set (never the secret itself) and the state. */
+    private fun vpnDto(): VpnDto {
+        val state = when (val st = ServiceLocator.get(appContext).vpn.state.value) {
+            is app.opentv.core.vpn.VpnManager.State.Connected -> st.label
+            is app.opentv.core.vpn.VpnManager.State.Failed -> st.reason.name
+            app.opentv.core.vpn.VpnManager.State.Connecting -> "…"
+            app.opentv.core.vpn.VpnManager.State.Off -> ""
+        }
+        return VpnDto(settings.vpnEnabled.value, settings.vpnSecret.value.isNotBlank(), state)
+    }
+
+    /** `POST /vpn {enabled?, secret?}` → Settings › VPN from the phone, where pasting a token is easy. */
+    private fun handleVpn(output: OutputStream, body: String) {
+        val req = runCatching { json.decodeFromString(VpnReq.serializer(), body) }.getOrNull()
+            ?: return output.write(PairingHttp.httpResponse("400 Bad Request", "text/plain", "Bad request."))
+        req.secret?.takeIf { it.isNotBlank() }?.let(settings::setVpnSecret)
+        req.enabled?.let(settings::setVpnEnabled)
+        writeJson(output, VpnDto.serializer(), vpnDto())
+    }
+
     /** `POST /recording/test {host,share,folder,user,password?}` → actually open the SMB share and
      *  report whether it worked. Blank fields fall back to what's stored, so the browser can test
      *  the saved settings without re-sending the password. Runs on this handler thread (already off
@@ -789,6 +813,10 @@ class ManagerServer(
 )
 
 @Serializable private data class TestDto(val ok: Boolean, val error: String?)
+
+@Serializable private data class VpnReq(val enabled: Boolean? = null, val secret: String? = null)
+
+@Serializable private data class VpnDto(val enabled: Boolean, val set: Boolean, val state: String)
 
 @Serializable private data class LogoPackReq(
     val url: String? = null,

@@ -207,6 +207,20 @@ object ManagerPage {
               </div>
             </details>
 
+            <details class="rec" id="vpnCard">
+              <summary>VPN</summary>
+              <div class="body">
+                <label class="check"><input type="checkbox" id="vpnOn"> <span>Use the VPN</span></label>
+                <p class="hint">A WireGuard tunnel inside the app only: no VPN app to switch on and off, nothing else on the TV goes through it.</p>
+                <div id="vpnBox">
+                  <label class="field"><span>NordVPN token or WireGuard configuration</span>
+                    <textarea id="vpnSecret" rows="4" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;font-family:monospace" placeholder="NordVPN access token, or the whole [Interface]/[Peer] file"></textarea></label>
+                  <button class="save" id="vpnSave">Save</button>
+                  <p class="hint" id="vpnInfo"></p>
+                </div>
+              </div>
+            </details>
+
             <details class="rec" id="bakCard">
               <summary>Backup &amp; restore settings</summary>
               <div class="body">
@@ -346,6 +360,12 @@ object ManagerPage {
             "Could not load the pack: {0}": "Pacchetto non caricato: {0}",
             "Loading…": "Caricamento…",
             "Saved ✓": "Salvato ✓",
+            "Use the VPN": "Usa la VPN",
+            "A WireGuard tunnel inside the app only: no VPN app to switch on and off, nothing else on the TV goes through it.": "Un tunnel WireGuard solo dentro l'app: nessuna app VPN da accendere e spegnere, il resto della TV non ci passa.",
+            "NordVPN token or WireGuard configuration": "Token NordVPN o configurazione WireGuard",
+            "Save": "Salva",
+            "Set — paste a new one to replace it": "Impostato — incollane uno nuovo per sostituirlo",
+            "Not set": "Non impostato",
             "Point recordings at a network drive. Saved straight to your TV — the password stays on the TV.": "Salva le registrazioni su un disco di rete. Si imposta direttamente sulla TV e la password resta lì.",
             "Server (IP address)": "Server (indirizzo IP)",
             "Share": "Cartella condivisa",
@@ -970,6 +990,26 @@ object ManagerPage {
               .catch(function(){ setStatus(UNREACH, 'err'); });
           };
 
+          // ---- VPN ------------------------------------------------------------------------------
+          function showVpn(r){
+            el('vpnOn').checked = !!r.enabled;
+            el('vpnBox').hidden = !r.enabled;
+            el('vpnInfo').textContent = t(r.set ? 'Set — paste a new one to replace it' : 'Not set') + (r.state ? ' · ' + r.state : '');
+          }
+          function saveVpn(body){
+            post('/vpn', body)
+              .then(function(r){ el('vpnSecret').value = ''; showVpn(r); setStatus('Saved ✓', 'ok'); })
+              .catch(function(){ setStatus(UNREACH, 'err'); });
+          }
+          el('vpnOn').onchange = function(){ saveVpn({ enabled: el('vpnOn').checked }); };
+          el('vpnSave').onclick = function(){
+            var v = el('vpnSecret').value.trim();
+            if (v) saveVpn({ secret: v });
+          };
+          async function loadVpn(){
+            try { showVpn(await getJson('/vpn')); } catch (e) { /* TV not reachable yet */ }
+          }
+
           // ---- Add a provider ----------------------------------------------------------------
           function provType(){ return el('provKind').value; }
           function syncProvFields(){
@@ -1063,6 +1103,7 @@ object ManagerPage {
           loadGroups();
           loadRecording();
           loadLogoPack();
+          loadVpn();
         </script>
         </body>
         </html>

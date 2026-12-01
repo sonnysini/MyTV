@@ -72,3 +72,7 @@
 
 # Tesseract4Android: the native side calls back into these by name.
 -keep class com.googlecode.tesseract.android.** { *; }
+
+# In-app VPN (gomobile): the Go side calls back into its Java glue by name.
+-keep class go.** { *; }
+-keep class wgtunnel.** { *; }

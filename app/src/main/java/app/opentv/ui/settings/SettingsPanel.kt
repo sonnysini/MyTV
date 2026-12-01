@@ -157,6 +157,7 @@ private fun SectionBody(section: SettingsSection, slots: SettingsSlots, onBackTo
                 Entry("addons", stringResource(R.string.settings_addons_title), stringResource(R.string.settings_addons_subtitle), R.drawable.ic_set_puzzle_piece) { StremioAddonsScreen(onBack = it) },
                 Entry("guide", stringResource(R.string.settings_guide_title), stringResource(R.string.settings_guide_subtitle), R.drawable.ic_set_television_simple) { EpgSettingsScreen(onBack = it) },
                 Entry("tmdb", stringResource(R.string.settings_tmdb_title), stringResource(R.string.settings_tmdb_subtitle), R.drawable.ic_set_film_slate) { TmdbSettingsScreen(onBack = it) },
+                Entry("vpn", stringResource(R.string.settings_vpn_title), stringResource(R.string.settings_vpn_subtitle), R.drawable.ic_set_shield_check) { VpnSettingsScreen(onBack = it) },
             ),
         )
         SettingsSection.CHANNELS -> Accordions(
