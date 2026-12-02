@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.70.1 — 2 December 2026
+## 0.70.2 — 2 December 2026
 
+- **VPN: a server the provider turns away is skipped.** Some NordVPN servers work fine but the
+  provider refuses them (every request answered with error 520), so no channel started. Now, when
+  the VPN connects, the provider's login is asked through the chosen server first: if it doesn't
+  answer properly, the next server is tried, and so on.
 - **Bigger text in the stream info.** The rows of the stream info panel (the i key in the player)
   go from 14 to 16, the same size as the programmes in the channel list on the other side; the
   section titles (VIDEO, AUDIO…) from 10 to 12.

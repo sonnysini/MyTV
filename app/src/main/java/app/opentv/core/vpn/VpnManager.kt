@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -72,6 +74,23 @@ class VpnManager(context: Context, private val settings: AppSettings) {
 
     private val _state = MutableStateFlow<State>(State.Off)
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /**
+     * The provider's login to ask through a server before settling on it (URL and User-Agent), or
+     * null when there is none: a server the provider turns away is no use even if the tunnel works.
+     */
+    @Volatile var providerProbe: () -> Pair<String, String>? = { null }
+
+    /** For the provider check only: through the tunnel, nothing pooled from one server to the next. */
+    private val probeClient by lazy {
+        direct.newBuilder()
+            .dns(VpnDns(this))
+            .socketFactory(VpnSocketFactory(this))
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+            .followRedirects(false)
+            .callTimeout(PROBE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     /** Called when traffic changes route (on/off, new server): pooled connections must be dropped. */
     @Volatile var onRouteChange: () -> Unit = {}
@@ -220,7 +239,7 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         while (spares.isNotEmpty()) {
             val spec = spares.removeFirst()
             tried += spec.endpointHost
-            if (start(spec) && check()) {
+            if (start(spec) && check() && providerAnswers(spec)) {
                 current = spec
                 failedAt = 0L
                 _state.value = State.Connected(spec.label, spec.load)
@@ -275,6 +294,24 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         Log.w(TAG, "start ${spec.label}: ${e.message}")
         port = 0
         false
+    }
+
+    /**
+     * The provider's login answers through the tunnel just started. Its 520-524 (Cloudflare in front
+     * of the panel) or no answer at all: the provider turns this server away, take the next one.
+     */
+    private fun providerAnswers(spec: TunnelSpec): Boolean {
+        val (url, agent) = runCatching { providerProbe() }.getOrNull() ?: return true
+        val ok = try {
+            probeClient.newCall(Request.Builder().url(url).header("User-Agent", agent).build())
+                .execute().use { it.code !in 520..524 }
+        } catch (e: IOException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            true
+        }
+        if (!ok) Log.w(TAG, "provider refuses ${spec.label}, next server")
+        return ok
     }
 
     private fun check(): Boolean {
@@ -338,6 +375,7 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         const val TAG = "MyTV-VPN"
         const val LOOKUP_TIMEOUT_MILLIS = 5_000L
         const val CHECK_TIMEOUT_MILLIS = 4_000L
+        const val PROBE_TIMEOUT_MILLIS = 6_000L
         const val DNS_CACHE_MILLIS = 60_000L
         /** A server that answered this recently is handed out without asking again. */
         const val FRESH_MILLIS = 90_000L
