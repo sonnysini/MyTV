@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.1 — 2 December 2026
+
+- **Bigger text in the stream info.** The rows of the stream info panel (the i key in the player)
+  go from 14 to 16, the same size as the programmes in the channel list on the other side; the
+  section titles (VIDEO, AUDIO…) from 10 to 12.
+
 ## 0.70.0 — 1 December 2026
 
 - **VPN inside the app.** Settings › Sources › VPN: a switch and, under it, a NordVPN access token

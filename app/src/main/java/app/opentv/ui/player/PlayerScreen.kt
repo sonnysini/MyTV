@@ -1728,7 +1728,7 @@ internal fun StreamInfoPanel(
                 Text(
                     stringResource(R.string.stream_info_waiting),
                     Modifier.padding(top = 12.dp),
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     color = scheme.onSurface,
                 )
             }
@@ -1737,7 +1737,7 @@ internal fun StreamInfoPanel(
                     section.uppercase(),
                     Modifier.padding(top = 14.dp, bottom = 4.dp),
                     color = faint,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.5.sp,
                 )
@@ -1746,12 +1746,12 @@ internal fun StreamInfoPanel(
                         Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label, fontSize = 14.sp, color = faint, maxLines = 1, softWrap = false)
+                        Text(label, fontSize = 16.sp, color = faint, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(16.dp))
                         Text(
                             value,
                             Modifier.weight(1f),
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             color = scheme.onSurface,
                             textAlign = TextAlign.End,
