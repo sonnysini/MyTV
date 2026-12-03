@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -73,6 +75,23 @@ class VpnManager(context: Context, private val settings: AppSettings) {
     private val _state = MutableStateFlow<State>(State.Off)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /**
+     * The provider's login to ask through a server before settling on it (URL and User-Agent), or
+     * null when there is none: a server the provider turns away is no use even if the tunnel works.
+     */
+    @Volatile var providerProbe: () -> Pair<String, String>? = { null }
+
+    /** For the provider check only: through the tunnel, nothing pooled from one server to the next. */
+    private val probeClient by lazy {
+        direct.newBuilder()
+            .dns(VpnDns(this))
+            .socketFactory(VpnSocketFactory(this))
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+            .followRedirects(false)
+            .callTimeout(PROBE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
     /** Called when traffic changes route (on/off, new server): pooled connections must be dropped. */
     @Volatile var onRouteChange: () -> Unit = {}
 
@@ -80,13 +99,14 @@ class VpnManager(context: Context, private val settings: AppSettings) {
     val secret: String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 
     @Volatile private var port = 0
+    @Volatile private var failedAt = 0L
+    /** This connection's servers were turned away by the provider (not just out of reach). */
+    @Volatile private var providerRefused = false
     @Volatile private var lastOk = 0L
     @Volatile private var lastUse = 0L
-    @Volatile private var failedAt = 0L
     @Volatile private var generation = 0
     private var current: TunnelSpec? = null
     private val spares = ArrayDeque<TunnelSpec>()
-    private val tried = HashSet<String>()
 
     /** True while the switch is on and something to connect with is set: traffic must go through. */
     val active: Boolean get() = settings.vpnEnabled.value && settings.vpnSecret.value.isNotBlank()
@@ -143,9 +163,8 @@ class VpnManager(context: Context, private val settings: AppSettings) {
             dnsCache.clear()
             stopTunnel()
             spares.clear()
-            tried.clear()
             current = null
-            failedAt = 0L
+            providerRefused = false
             _state.value = if (active) State.Connecting else State.Off
         }
         onRouteChange()
@@ -168,7 +187,13 @@ class VpnManager(context: Context, private val settings: AppSettings) {
                 if (port > 0) return port
                 throw IOException(appContext.getString(R.string.vpn_unreachable))
             }
-            if (System.currentTimeMillis() - failedAt < RETRY_MILLIS) {
+            // The provider turned the servers away: no new attempts until the app is opened again,
+            // the switch is turned back on or "Change server" is pressed (each attempt is a login to
+            // the provider, never hammered). Servers merely out of reach (no network yet after
+            // standby): tried again after a pause, as no login is made to find that out.
+            if (_state.value is State.Failed &&
+                (providerRefused || System.currentTimeMillis() - failedAt < RETRY_MILLIS)
+            ) {
                 throw IOException(appContext.getString(R.string.vpn_unreachable))
             }
             connect()
@@ -199,8 +224,37 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         }.sortedBy { it.second }
         val ordered = timed.map { it.first } + candidates.filter { c -> timed.none { it.first === c } }
         spares.clear()
-        spares.addAll(ordered)
+        spares.addAll(ordered.take(MAX_SERVERS))
         if (!useNextSpare()) fail(Reason.UNREACHABLE)
+    }
+
+    /**
+     * Settings › VPN › Change server: leave the current server for another of the recommended ones
+     * (fresh list, at most [MAX_SERVERS] tried, the current one left out).
+     */
+    fun changeServer() {
+        if (!active) return
+        scope.launch {
+            lock.withLock {
+                val leaving = current?.endpointHost
+                stopTunnel()
+                current = null
+                providerRefused = false
+                _state.value = State.Connecting
+                val fresh = try {
+                    candidates()
+                } catch (e: NordApi.BadTokenException) {
+                    return@withLock fail(Reason.BAD_TOKEN)
+                } catch (e: IllegalArgumentException) {
+                    return@withLock fail(Reason.BAD_CONFIG)
+                } catch (e: Exception) {
+                    return@withLock fail(Reason.UNREACHABLE)
+                }
+                spares.clear()
+                spares.addAll(fresh.filter { it.endpointHost != leaving }.take(MAX_SERVERS))
+                if (!useNextSpare()) fail(Reason.UNREACHABLE)
+            }
+        }
     }
 
     /** The current server stopped answering: the next one, with a notice. Under [lock]. */
@@ -209,20 +263,16 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         Log.w(TAG, "server ${from?.label} not answering, switching")
         toast(R.string.vpn_switching)
         stopTunnel()
-        if (useNextSpare()) return
-        // Spares used up: ask for a fresh list once (it may name servers not seen yet).
-        val fresh = runCatching { candidates() }.getOrDefault(emptyList()).filter { it.endpointHost !in tried }
-        spares.addAll(fresh)
+        // Only the spares left from this connection: no new list, no endless round of logins.
         if (!useNextSpare()) fail(Reason.UNREACHABLE)
     }
 
     private fun useNextSpare(): Boolean {
         while (spares.isNotEmpty()) {
             val spec = spares.removeFirst()
-            tried += spec.endpointHost
-            if (start(spec) && check()) {
+            if (start(spec) && check() && providerAnswers(spec)) {
                 current = spec
-                failedAt = 0L
+                providerRefused = false
                 _state.value = State.Connected(spec.label, spec.load)
                 Log.i(TAG, "connected to ${spec.label}")
                 onRouteChange()
@@ -235,8 +285,8 @@ class VpnManager(context: Context, private val settings: AppSettings) {
 
     private fun fail(reason: Reason) {
         stopTunnel()
-        current = null
         failedAt = System.currentTimeMillis()
+        current = null
         _state.value = State.Failed(reason)
         onRouteChange()
         toast(
@@ -277,6 +327,27 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         false
     }
 
+    /**
+     * The provider's login answers through the tunnel just started. Its 520-524 (Cloudflare in front
+     * of the panel) or no answer at all: the provider turns this server away, take the next one.
+     */
+    private fun providerAnswers(spec: TunnelSpec): Boolean {
+        val (url, agent) = runCatching { providerProbe() }.getOrNull() ?: return true
+        val ok = try {
+            probeClient.newCall(Request.Builder().url(url).header("User-Agent", agent).build())
+                .execute().use { it.code !in 520..524 }
+        } catch (e: IOException) {
+            false
+        } catch (e: IllegalArgumentException) {
+            true
+        }
+        if (!ok) {
+            providerRefused = true
+            Log.w(TAG, "provider refuses ${spec.label}, next server")
+        }
+        return ok
+    }
+
     private fun check(): Boolean {
         if (port <= 0) return false
         return try {
@@ -302,7 +373,7 @@ class VpnManager(context: Context, private val settings: AppSettings) {
 
     /**
      * Every [MONITOR_MILLIS] while the app is in use: a tunnel that no longer answers twice in a
-     * row moves to the next server; one that failed altogether is retried until one answers again.
+     * row moves to the next spare server; one that failed altogether waits for the user.
      */
     private suspend fun monitor() {
         while (true) {
@@ -312,15 +383,9 @@ class VpnManager(context: Context, private val settings: AppSettings) {
             runCatching {
                 lock.withLock {
                     if (gen != generation || !active) return@withLock
-                    when {
-                        port > 0 -> if (!check()) {
-                            Thread.sleep(2_000)
-                            if (!check()) failover()
-                        }
-                        _state.value is State.Failed && (_state.value as State.Failed).reason == Reason.UNREACHABLE -> {
-                            connect()
-                            if (port > 0) toast(R.string.vpn_back)
-                        }
+                    if (port > 0 && !check()) {
+                        Thread.sleep(2_000)
+                        if (!check()) failover()
                     }
                 }
             }
@@ -338,10 +403,13 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         const val TAG = "MyTV-VPN"
         const val LOOKUP_TIMEOUT_MILLIS = 5_000L
         const val CHECK_TIMEOUT_MILLIS = 4_000L
+        const val PROBE_TIMEOUT_MILLIS = 6_000L
         const val DNS_CACHE_MILLIS = 60_000L
         /** A server that answered this recently is handed out without asking again. */
         const val FRESH_MILLIS = 90_000L
-        /** After every server failed, new connections fail at once for this long (no hammering). */
+        /** Servers tried per connection at most: each one costs a login to the provider. */
+        const val MAX_SERVERS = 5
+        /** Servers out of reach (no network): new connections fail at once for this long. */
         const val RETRY_MILLIS = 15_000L
         const val MONITOR_MILLIS = 30_000L
         /** No traffic for this long: the monitor stops checking (TV off, app in the background). */

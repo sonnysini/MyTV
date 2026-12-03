@@ -841,6 +841,7 @@ fun PlayerScreen(
             channelListVisible && sideGroups -> sideGroups = false
             channelListVisible -> channelListVisible = false
             panel != Panel.NONE -> panel = Panel.NONE
+            showInfo -> showInfo = false
             controlsVisible -> controlsVisible = false
             else -> {
                 controller.stop()
@@ -901,7 +902,7 @@ fun PlayerScreen(
                 // otherwise Compose spends the first press just clearing the button's focus and the
                 // bar needs a second Back. From immersive it falls through to the BackHandler.
                 if (event.key == Key.Back || event.key == Key.Escape) {
-                    val layerUp = channelListVisible || panel != Panel.NONE || controlsVisible
+                    val layerUp = channelListVisible || panel != Panel.NONE || showInfo || controlsVisible
                     return@onPreviewKeyEvent when (event.type) {
                         KeyEventType.KeyDown -> { backArmed = layerUp; layerUp }
                         KeyEventType.KeyUp -> {
@@ -911,6 +912,8 @@ fun PlayerScreen(
                                 channelListVisible && sideGroups -> sideGroups = false
                                 channelListVisible -> channelListVisible = false
                                 panel != Panel.NONE -> { panel = Panel.NONE; interaction++ }
+                                // The info panel (i) closes on its own, before the bar.
+                                showInfo -> { showInfo = false; interaction++ }
                                 else -> controlsVisible = false
                             }
                             true
@@ -1728,7 +1731,7 @@ internal fun StreamInfoPanel(
                 Text(
                     stringResource(R.string.stream_info_waiting),
                     Modifier.padding(top = 12.dp),
-                    fontSize = 14.sp,
+                    fontSize = 16.sp,
                     color = scheme.onSurface,
                 )
             }
@@ -1737,7 +1740,7 @@ internal fun StreamInfoPanel(
                     section.uppercase(),
                     Modifier.padding(top = 14.dp, bottom = 4.dp),
                     color = faint,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 1.5.sp,
                 )
@@ -1746,12 +1749,12 @@ internal fun StreamInfoPanel(
                         Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(label, fontSize = 14.sp, color = faint, maxLines = 1, softWrap = false)
+                        Text(label, fontSize = 16.sp, color = faint, maxLines = 1, softWrap = false)
                         Spacer(Modifier.width(16.dp))
                         Text(
                             value,
                             Modifier.weight(1f),
-                            fontSize = 14.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Medium,
                             color = scheme.onSurface,
                             textAlign = TextAlign.End,

@@ -49,7 +49,27 @@ object ServiceLocator {
         val database: OpenTvDatabase by lazy { OpenTvDatabase.build(context) }
 
         /** The in-app VPN; every client below routes through it while it is switched on. */
-        val vpn: app.opentv.core.vpn.VpnManager by lazy { app.opentv.core.vpn.VpnManager(appContext, settings) }
+        val vpn: app.opentv.core.vpn.VpnManager by lazy {
+            app.opentv.core.vpn.VpnManager(appContext, settings).also { vpn ->
+                vpn.providerProbe = { providerLogin() }
+            }
+        }
+
+        /** The first enabled provider out on the internet, as a login URL to ask through a VPN server. */
+        private fun providerLogin(): Pair<String, String>? {
+            val sources = kotlinx.coroutines.runBlocking { sourceRepository.enabled() }
+            val source = sources.firstOrNull { s ->
+                (s.kind == app.opentv.data.model.SourceKind.XTREAM || s.kind == app.opentv.data.model.SourceKind.M3U) &&
+                    !app.opentv.core.vpn.LocalRoutes.isLocalName(java.net.URI(s.url).host ?: "")
+            } ?: return null
+            val url = if (source.kind == app.opentv.data.model.SourceKind.XTREAM) {
+                val enc = { v: String? -> java.net.URLEncoder.encode(v.orEmpty(), "UTF-8") }
+                "${source.url}/player_api.php?username=${enc(source.username)}&password=${enc(source.password)}"
+            } else {
+                source.url
+            }
+            return url to source.userAgent
+        }
 
         val httpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()

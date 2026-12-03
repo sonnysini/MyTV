@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.70.2 — 2 December 2026
+
+- **VPN: a server the provider turns away is skipped.** Some NordVPN servers work fine but the
+  provider refuses them (every request answered with error 520), so no channel started. Now, when
+  the VPN connects (opening the app, or turning the switch on), the provider's login is asked
+  through the quickest server first: if it doesn't answer properly, the next one is tried, five at
+  most. If none works the app stops there and doesn't keep trying on its own (every try is a login
+  to the provider): Settings › Sources › VPN › **Change server** moves to another one by hand.
+- **Back closes the stream info.** In the live player, Back now closes the info panel (i) first,
+  instead of the bar and then the player while the panel stayed up.
+- **Bigger text in the stream info.** The rows of the stream info panel (the i key in the player)
+  go from 14 to 16, the same size as the programmes in the channel list on the other side; the
+  section titles (VIDEO, AUDIO…) from 10 to 12.
+
 ## 0.70.0 — 1 December 2026
 
 - **VPN inside the app.** Settings › Sources › VPN: a switch and, under it, a NordVPN access token
