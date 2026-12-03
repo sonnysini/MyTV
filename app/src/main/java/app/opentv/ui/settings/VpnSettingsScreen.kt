@@ -92,6 +92,12 @@ fun VpnSettingsScreen(onBack: () -> Unit) {
                     )
                     VpnManager.State.Off -> Unit
                 }
+                SetActionRow(
+                    stringResource(R.string.vpn_change_server),
+                    subtitle = stringResource(R.string.vpn_change_server_hint),
+                    icon = R.drawable.ic_set_arrows_clockwise,
+                    enabled = state !is VpnManager.State.Connecting,
+                ) { vpn.changeServer() }
             }
         }
     }

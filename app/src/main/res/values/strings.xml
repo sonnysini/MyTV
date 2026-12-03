@@ -1014,8 +1014,9 @@
     <string name="vpn_state_connected">Connected · %1$s</string>
     <string name="vpn_state_connected_load">Connected · %1$s · load %2$d%%</string>
     <string name="vpn_switching">VPN: switching server…</string>
-    <string name="vpn_back">VPN connected again</string>
     <string name="vpn_unreachable">VPN not reachable</string>
     <string name="vpn_bad_token">VPN: token not accepted</string>
     <string name="vpn_bad_config">VPN: the WireGuard file is not valid</string>
+    <string name="vpn_change_server">Change server</string>
+    <string name="vpn_change_server_hint">If channels don't start with this server</string>
 </resources>
