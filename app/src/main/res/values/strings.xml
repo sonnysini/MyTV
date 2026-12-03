@@ -1018,5 +1018,5 @@
     <string name="vpn_bad_token">VPN: token not accepted</string>
     <string name="vpn_bad_config">VPN: the WireGuard file is not valid</string>
     <string name="vpn_change_server">Change server</string>
-    <string name="vpn_change_server_hint">If channels don't start with this server</string>
+    <string name="vpn_change_server_hint">If channels do not start with this server</string>
 </resources>
