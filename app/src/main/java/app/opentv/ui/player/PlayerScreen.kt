@@ -841,6 +841,7 @@ fun PlayerScreen(
             channelListVisible && sideGroups -> sideGroups = false
             channelListVisible -> channelListVisible = false
             panel != Panel.NONE -> panel = Panel.NONE
+            showInfo -> showInfo = false
             controlsVisible -> controlsVisible = false
             else -> {
                 controller.stop()
@@ -901,7 +902,7 @@ fun PlayerScreen(
                 // otherwise Compose spends the first press just clearing the button's focus and the
                 // bar needs a second Back. From immersive it falls through to the BackHandler.
                 if (event.key == Key.Back || event.key == Key.Escape) {
-                    val layerUp = channelListVisible || panel != Panel.NONE || controlsVisible
+                    val layerUp = channelListVisible || panel != Panel.NONE || showInfo || controlsVisible
                     return@onPreviewKeyEvent when (event.type) {
                         KeyEventType.KeyDown -> { backArmed = layerUp; layerUp }
                         KeyEventType.KeyUp -> {
@@ -911,6 +912,8 @@ fun PlayerScreen(
                                 channelListVisible && sideGroups -> sideGroups = false
                                 channelListVisible -> channelListVisible = false
                                 panel != Panel.NONE -> { panel = Panel.NONE; interaction++ }
+                                // The info panel (i) closes on its own, before the bar.
+                                showInfo -> { showInfo = false; interaction++ }
                                 else -> controlsVisible = false
                             }
                             true
