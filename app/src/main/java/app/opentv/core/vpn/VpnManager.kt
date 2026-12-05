@@ -111,6 +111,31 @@ class VpnManager(context: Context, private val settings: AppSettings) {
     /** True while the switch is on and something to connect with is set: traffic must go through. */
     val active: Boolean get() = settings.vpnEnabled.value && settings.vpnSecret.value.isNotBlank()
 
+    /** The file in settings, parsed once per text; null for a NordVPN token or a broken file. */
+    @Volatile private var parsedConf: Pair<String, TunnelSpec?>? = null
+
+    private fun confSpec(): TunnelSpec? {
+        val text = settings.vpnSecret.value
+        parsedConf?.let { (t, spec) -> if (t == text) return spec }
+        val spec = if (WireGuardConf.looksLikeConf(text)) runCatching { WireGuardConf.parse(text) }.getOrNull() else null
+        parsedConf = text to spec
+        return spec
+    }
+
+    /** On, with a file whose AllowedIPs name only some ranges (e.g. the home relay through a home WireGuard). */
+    val split: Boolean get() = active && confSpec()?.split == true
+
+    /**
+     * Whether a connection to [address] goes through the tunnel: with a split file only its
+     * AllowedIPs (private ones too), otherwise every public address.
+     */
+    fun throughTunnel(address: InetAddress): Boolean {
+        if (!active) return false
+        val spec = confSpec()
+        if (spec != null && spec.split) return spec.routes.any { address in it }
+        return !LocalRoutes.isLocal(address)
+    }
+
     init {
         scope.launch {
             var first = true
@@ -350,12 +375,32 @@ class VpnManager(context: Context, private val settings: AppSettings) {
 
     private fun check(): Boolean {
         if (port <= 0) return false
+        // A split tunnel has no resolver on the far side to ask: a recent handshake is the proof.
+        if (confSpec()?.split == true) return handshakeFresh()
         return try {
             wgtunnel.Wgtunnel.check(CHECK_TIMEOUT_MILLIS)
             lastOk = System.currentTimeMillis()
             true
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /**
+     * The server completed a handshake lately (waiting up to [CHECK_TIMEOUT_MILLIS] for the first
+     * one: the keepalive set in the file starts it as soon as the tunnel is up).
+     */
+    private fun handshakeFresh(): Boolean {
+        val deadline = System.currentTimeMillis() + CHECK_TIMEOUT_MILLIS
+        while (true) {
+            val last = runCatching { wgtunnel.Wgtunnel.lastHandshake() }.getOrDefault(0L)
+            val now = System.currentTimeMillis()
+            if (last > 0 && now / 1000 - last < HANDSHAKE_FRESH_SECONDS) {
+                lastOk = now
+                return true
+            }
+            if (now >= deadline) return false
+            Thread.sleep(200)
         }
     }
 
@@ -415,5 +460,7 @@ class VpnManager(context: Context, private val settings: AppSettings) {
         /** No traffic for this long: the monitor stops checking (TV off, app in the background). */
         const val IDLE_MILLIS = 5 * 60_000L
         const val RANKED = 3
+        /** WireGuard renews keys every 2 minutes while traffic (keepalives included) flows. */
+        const val HANDSHAKE_FRESH_SECONDS = 180L
     }
 }

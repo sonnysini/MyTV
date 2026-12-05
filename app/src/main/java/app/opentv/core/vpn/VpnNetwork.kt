@@ -20,10 +20,12 @@ import javax.net.SocketFactory
  * Plugs the in-app VPN into OkHttp: names are resolved and connections opened through the tunnel
  * while it is [VpnManager.active], straight otherwise. Local addresses (the home network, loopback,
  * a Tailscale-style 100.64/10 network) always go direct: the tunnel's far end cannot reach them.
+ * A split tunnel (a file with narrow AllowedIPs) turns that around: only its ranges go through, and
+ * names are always resolved locally (see [VpnManager.throughTunnel]).
  */
 class VpnDns(private val vpn: VpnManager) : Dns {
     override fun lookup(hostname: String): List<InetAddress> {
-        if (!vpn.active || LocalRoutes.isLocalName(hostname)) return Dns.SYSTEM.lookup(hostname)
+        if (!vpn.active || vpn.split || LocalRoutes.isLocalName(hostname)) return Dns.SYSTEM.lookup(hostname)
         LocalRoutes.literal(hostname)?.let { return listOf(it) }
         return vpn.lookup(hostname)
     }
@@ -53,7 +55,7 @@ class VpnSocketFactory(private val vpn: VpnManager) : SocketFactory() {
 private class VpnSocket(private val vpn: VpnManager) : Socket() {
     override fun connect(endpoint: SocketAddress, timeout: Int) {
         val target = endpoint as? InetSocketAddress
-        if (target == null || !vpn.active || target.address == null || LocalRoutes.isLocal(target.address)) {
+        if (target == null || target.address == null || !vpn.throughTunnel(target.address)) {
             super.connect(endpoint, timeout)
             return
         }

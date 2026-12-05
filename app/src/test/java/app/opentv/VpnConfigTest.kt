@@ -5,6 +5,7 @@
  */
 package app.opentv
 
+import app.opentv.core.vpn.Cidr
 import app.opentv.core.vpn.LocalRoutes
 import app.opentv.core.vpn.NordApi
 import app.opentv.core.vpn.Socks5
@@ -110,5 +111,40 @@ class VpnConfigTest {
         val v4 = Socks5.request(InetAddress.getByName("203.0.113.5"), 8080)
         assertThat(v4.map { it.toInt() and 0xFF }).containsExactly(5, 1, 0, 1, 203, 0, 113, 5, 0x1F, 0x90).inOrder()
         assertThat(Socks5.request(InetAddress.getByName("2001:db8::1"), 443)).hasLength(4 + 16 + 2)
+    }
+
+    @Test fun homeFileIsASplitTunnel() {
+        val spec = WireGuardConf.parse(
+            "[Interface]\nPrivateKey = $priv\nAddress = 10.77.0.2/32\n" +
+                "[Peer]\nPublicKey = $pub\nEndpoint = 81.56.172.160:6182\nAllowedIPs = 10.77.0.1/32\nPersistentKeepalive = 25\n",
+        )
+        assertThat(spec.split).isTrue()
+        val uapi = spec.uapi("81.56.172.160")
+        assertThat(uapi).contains("allowed_ip=10.77.0.1/32\n")
+        assertThat(uapi).doesNotContain("0.0.0.0/0")
+        // Only the relay goes through, private as it is; everything else stays out.
+        assertThat(spec.routes.any { InetAddress.getByName("10.77.0.1") in it }).isTrue()
+        assertThat(spec.routes.any { InetAddress.getByName("10.77.0.3") in it }).isFalse()
+        assertThat(spec.routes.any { InetAddress.getByName("8.8.8.8") in it }).isFalse()
+    }
+
+    @Test fun defaultRouteIsNotSplit() {
+        val full = "[Interface]\nPrivateKey=$priv\nAddress=10.0.0.2/32\n[Peer]\nPublicKey=$pub\nEndpoint=a.example:1\n"
+        assertThat(WireGuardConf.parse(full).split).isFalse()
+        assertThat(WireGuardConf.parse(full + "AllowedIPs = 0.0.0.0/0\n").split).isFalse()
+        assertThat(WireGuardConf.parse(full + "AllowedIPs = 0.0.0.0/1, 128.0.0.0/1, ::/0\n").split).isFalse()
+        assertThrows(IllegalArgumentException::class.java) { WireGuardConf.parse(full + "AllowedIPs = banana\n") }
+    }
+
+    @Test fun ranges() {
+        val net = Cidr.parse("192.168.1.0/24")!!
+        assertThat(InetAddress.getByName("192.168.1.200") in net).isTrue()
+        assertThat(InetAddress.getByName("192.168.2.1") in net).isFalse()
+        assertThat(InetAddress.getByName("2001:db8::1") in net).isFalse()
+        assertThat(InetAddress.getByName("10.1.2.3") in Cidr.parse("10.0.0.0/8")!!).isTrue()
+        assertThat(InetAddress.getByName("172.20.0.1") in Cidr.parse("172.16.0.0/12")!!).isTrue()
+        assertThat(InetAddress.getByName("172.32.0.1") in Cidr.parse("172.16.0.0/12")!!).isFalse()
+        assertThat(Cidr.parse("10.77.0.1")!!.toString()).isEqualTo("10.77.0.1/32")
+        assertThat(Cidr.parse("10.0.0.0/33")).isNull()
     }
 }
