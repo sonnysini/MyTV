@@ -84,6 +84,13 @@ interface ChannelDao {
     @Query("SELECT * FROM channels WHERE favourite = 1 AND hidden = 0 ORDER BY sortIndex, displayName")
     fun observeFavourites(): Flow<List<Channel>>
 
+    /** Every visible channel with this provider stream id, any source (the relay's shared channel). */
+    @Query("SELECT * FROM channels WHERE streamId = :streamId AND hidden = 0")
+    fun observeByStreamId(streamId: String): Flow<List<Channel>>
+
+    @Query("SELECT * FROM channels WHERE sourceId = :sourceId AND streamId = :streamId LIMIT 1")
+    suspend fun byStreamId(sourceId: Long, streamId: String): Channel?
+
     /**
      * Channels across a SET of provider categories. Needed because one logical category
      * ("General") is often shipped as several codec-split ones ("UK| GENERAL HD/RAW",

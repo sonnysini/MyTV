@@ -84,6 +84,7 @@
     <string name="guide_record_now_playing">●  Registra il programma in onda</string>
     <string name="guide_later_header">Più tardi — registra o imposta un promemoria</string>
     <string name="guide_no_info">Nessuna informazione sul programma</string>
+    <string name="shared_channel_off">Canale condiviso · non disponibile</string>
     <string name="guide_next_prefix">Poi  %1$s  %2$s</string>
     <string name="guide_loading_channels">Caricamento dei tuoi canali</string>
     <string name="guide_fetching_desc">Recupero dell\'elenco dei canali e della guida dal tuo fornitore. Con un fornitore di grandi dimensioni la prima volta può richiedere qualche minuto.</string>

@@ -201,6 +201,10 @@ class CatalogRepository(
 
     fun observeFavouriteChannels(): Flow<List<Channel>> = channelDao.observeFavourites()
 
+    fun observeChannelsByStreamId(streamId: String): Flow<List<Channel>> = channelDao.observeByStreamId(streamId)
+
+    suspend fun channelByStreamId(sourceId: Long, streamId: String): Channel? = channelDao.byStreamId(sourceId, streamId)
+
     /** Reactive number of visible channels on disk — the UI uses this to tell "guide still
      * building" (channels exist) apart from "nothing loaded" (a failed or empty sync). */
     fun observeChannelCount(): Flow<Int> = channelDao.observeVisibleCount()
