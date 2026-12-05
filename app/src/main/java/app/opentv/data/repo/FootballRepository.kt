@@ -531,7 +531,7 @@ class FootballRepository(
     /** [day]'s matches of the [LEAGUES]; null when FotMob couldn't be read. */
     private fun fixtures(day: LocalDate): List<Match>? {
         val url = "https://www.fotmob.com/api/data/matches?date=${day.format(DateTimeFormatter.BASIC_ISO_DATE)}"
-        val body = get(url) ?: return null
+        val body = fotmob(url) ?: return null
         return runCatching {
             json.parseToJsonElement(body).jsonObject["leagues"]?.jsonArray.orEmpty()
                 .map { it.jsonObject }
@@ -612,13 +612,27 @@ class FootballRepository(
 
     // ---- Helpers --------------------------------------------------------------------------------
 
-    private fun get(url: String): String? = runCatching {
+    private fun get(url: String): String? = call(url).second
+
+    /** (HTTP status, body when 2xx); status 0 when the call failed. */
+    private fun call(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String?> = runCatching {
         val req = Request.Builder().url(url)
-            .header("User-Agent", "Mozilla/5.0")
+            .header("User-Agent", BROWSER)
             .header("Referer", "https://www.fotmob.com/")
+            .apply { headers.forEach { (k, v) -> header(k, v) } }
             .build()
-        http.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-    }.getOrElse { Log.w(TAG, "GET $url", it); null }
+        http.newCall(req).execute().use { r -> r.code to (if (r.isSuccessful) r.body?.string() else null) }
+    }.getOrElse { Log.w(TAG, "GET $url", it); 0 to null }
+
+    private val signature = FotMobSignature { get(it) }
+
+    /** A FotMob API page, signed; on a 401 the keys are read again from the site, one more try. */
+    private fun fotmob(url: String): String? {
+        val (code, body) = call(url, mapOf("x-mas" to signature.header(url)))
+        if (code != 401) return body
+        signature.invalidate()
+        return call(url, mapOf("x-mas" to signature.header(url))).second
+    }
 
     /** What a guide or video title calls a team: "Hellas Verona" → "verona". */
     private fun keyword(name: String): String =
@@ -789,6 +803,8 @@ class FootballRepository(
         val LEAGUES = listOf(CHAMPIONS, EUROPA, CONFERENCE, SERIE_A)
 
         private const val TAG = "Football"
+        private const val BROWSER =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
         private const val DISK_VERSION = 2
         private const val SERIE_A_CHANNEL = "UCBJeMCIeLQos7wacox4hmLQ"
         private const val MINUTE = 60_000L
