@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The relay's shared channel: a TV broadcasting to the others. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="160"
+    android:viewportHeight="90">
+    <path
+        android:pathData="M59,22 L101,22 A7,7 0 0 1 108,29 L108,55 A7,7 0 0 1 101,62 L59,62 A7,7 0 0 1 52,55 L52,29 A7,7 0 0 1 59,22 Z M70,72 L90,72 M40,31 A15,15 0 0 0 40,53 M29,23 A27,27 0 0 0 29,61 M120,31 A15,15 0 0 1 120,53 M131,23 A27,27 0 0 1 131,61"
+        android:strokeColor="#52DBC8"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M74,33 L74,51 L89,42 Z"
+        android:fillColor="#52DBC8" />
+</vector>

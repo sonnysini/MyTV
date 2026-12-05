@@ -706,7 +706,12 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
     private fun sharedRow(state: SharedState, byEpgChannel: Map<String, List<Programme>>, now: Long): Row {
         val playing = state.playing
         if (playing == null) {
-            val off = state.shared.copy(displayName = AppText.get(R.string.shared_channel_off), customName = null)
+            val off = state.shared.copy(
+                displayName = AppText.get(R.string.shared_channel_off),
+                customName = null,
+                logoUrl = "android.resource://${getApplication<Application>().packageName}/${R.drawable.ic_shared_channel}",
+                guideLogoUrl = null,
+            )
             return Row(off, listOf(off), null, null, emptyList())
         }
         val guide = buildRows(listOf(playing), byEpgChannel, now).first()
