@@ -136,6 +136,14 @@ class PlayerController(
     private val _tracks = MutableStateFlow(Tracks.EMPTY)
     val tracks: StateFlow<Tracks> = _tracks.asStateFlow()
 
+    /**
+     * Counts network reads that ran a long while and then ended: on a live MPEG-TS stream that is
+     * the server cutting the feed, seen at once rather than when the buffer runs dry seconds later.
+     */
+    private val _streamCuts = MutableStateFlow(0)
+    val streamCuts: StateFlow<Int> = _streamCuts.asStateFlow()
+    private val transferStarts = java.util.concurrent.ConcurrentHashMap<DataSource, Long>()
+
     private var switchJob: Job? = null
     /** The one pending silent restart after an error; never more than one in flight. */
     private var restartJob: Job? = null
@@ -165,8 +173,13 @@ class PlayerController(
         setDefaultRequestProperties(mapOf("User-Agent" to DEFAULT_USER_AGENT))
         setTransferListener(object : TransferListener {
             override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
-            override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
-            override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+            override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+                if (isNetwork) transferStarts[source] = android.os.SystemClock.elapsedRealtime()
+            }
+            override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+                val began = transferStarts.remove(source) ?: return
+                if (android.os.SystemClock.elapsedRealtime() - began >= LONG_TRANSFER_MILLIS) _streamCuts.value++
+            }
             override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
                 bytesLoaded.addAndGet(bytesTransferred.toLong())
             }
@@ -643,6 +656,8 @@ class PlayerController(
         private const val FRAME_STEPS_NEEDED = 25
         // The fps tag only needs the gap between frames: a handful (under half a second) is enough.
         private const val BADGE_FRAME_STEPS = 10
+        /** A network read this long is a live feed, not a segment or a probe. */
+        private const val LONG_TRANSFER_MILLIS = 10_000L
         const val DEFAULT_USER_AGENT = "OpenTV/0.1 (Android)"
 
         /** ExoPlayer's "do not retry" sentinel. */

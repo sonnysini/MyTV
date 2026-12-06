@@ -563,7 +563,7 @@ fun PlayerScreen(
             val after = lineAfter
             lineAfter = null
             if (currentId != id || handedOff || backgrounded) return@launch
-            if (on != null && on != playing.streamId) {
+            if (on != null && variants.none { it.streamId == on }) {
                 app.opentv.core.EventLog.log("player", "line taken by the living room: shared channel ($on)")
                 fallbackNotice = context.getString(R.string.player_line_taken)
                 listedChannel?.let { previousChannel = it }
@@ -716,6 +716,15 @@ fun PlayerScreen(
                 is PlayerController.State.Idle -> if (started) unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
                 else -> Unit
             }
+        }
+    }
+
+    // The live feed cut by the server, seen at once (the buffer would hide it for many seconds).
+    LaunchedEffect(Unit) {
+        var seen = controller.streamCuts.value
+        controller.streamCuts.collect { n ->
+            if (n != seen && started) unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
+            seen = n
         }
     }
 
