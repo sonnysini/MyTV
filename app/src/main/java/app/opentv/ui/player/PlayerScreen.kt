@@ -587,11 +587,18 @@ fun PlayerScreen(
             val after = lineAfter
             lineAfter = null
             if (currentId != id || handedOff || backgrounded) return@launch
-            if (on != null && variants.none { it.streamId == on }) {
+            val sameFeed = on?.let { id -> variants.firstOrNull { it.streamId == id } }
+            if (on != null && sameFeed == null) {
                 app.opentv.core.EventLog.log("player", "line taken by the living room: shared channel ($on)")
                 fallbackNotice = context.getString(R.string.player_line_taken)
                 listedChannel?.let { previousChannel = it }
                 startChannel(shared)
+            } else if (sameFeed != null && !started && sharedRetries < SHARED_RETRIES) {
+                // The living room is on one of this channel's feeds: every other one would be
+                // refused, so that one gets more time rather than the list being walked.
+                sharedRetries++
+                app.opentv.core.EventLog.log("player", "living room on ${sameFeed.streamId}: staying on it ($sharedRetries)")
+                tuneTo(sameFeed)
             } else {
                 after?.invoke()
             }
