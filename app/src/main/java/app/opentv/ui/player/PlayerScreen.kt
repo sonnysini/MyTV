@@ -697,7 +697,10 @@ fun PlayerScreen(
                     }
                 }
                 is PlayerController.State.Error ->
-                    if (holdingPick() && !started) {
+                    if (started) {
+                        // Mid-stream: behind the relay, maybe the living room took the line.
+                        unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
+                    } else if (holdingPick()) {
                         // A hand-picked source that errors gets another go rather than being left.
                         val id = currentId
                         scope.launch {
@@ -707,7 +710,9 @@ fun PlayerScreen(
                     } else {
                         fallBack()
                     }
-                // A live stream that just ends: behind the relay, maybe the living room took the line.
+                // A live stream that stops or ends: behind the relay, maybe the living room took the
+                // line. Asked at once, not after the stall wait; a no-op anywhere else.
+                is PlayerController.State.Buffering,
                 is PlayerController.State.Idle -> if (started) unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
                 else -> Unit
             }
