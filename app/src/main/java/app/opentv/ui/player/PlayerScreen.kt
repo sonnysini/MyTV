@@ -280,6 +280,8 @@ fun PlayerScreen(
     // Behind the home relay: its shared channel in this source's list (null elsewhere), and whether
     // the relay is being asked if the living room took the line (see unlessLineTaken).
     var relayShared by remember { mutableStateOf<Channel?>(null) }
+    // Per source, its relay's shared channel (null: no relay), looked up once per player.
+    val relaySharedBySource = remember { HashMap<Long, Channel?>() }
     var lineCheck by remember { mutableStateOf(false) }
     // Fresh starts of the shared channel since its last picture (see fallBack).
     var sharedRetries by remember { mutableIntStateOf(0) }
@@ -496,12 +498,32 @@ fun PlayerScreen(
     // The Quality picker as ☰ opens it: it goes away by itself, like the bar (see below).
     var menuPicker by remember { mutableStateOf(false) }
 
+    /**
+     * Behind the home relay, the feed the living room is on goes first: another TV can only
+     * share that one (the provider allows one connection), so anything else would be refused
+     * and the fallback would walk the whole list. Anywhere else [list] comes back as it is.
+     */
+    suspend fun livingRoomFirst(list: List<Channel>): List<Channel> {
+        val source = list.firstOrNull()?.sourceId ?: return list
+        val shared = relaySharedBySource.getOrPut(source) {
+            runCatching { graph.catalogRepository.channelByStreamId(source, SharedChannel.STREAM_ID) }.getOrNull()
+        } ?: return list
+        val server = graph.sourceRepository.byId(shared.sourceId)?.url ?: return list
+        val on = kotlinx.coroutines.withTimeoutOrNull(LIVING_ROOM_ASK_MILLIS) {
+            SharedChannel.onNow(graph.httpClient, server)
+        } ?: return list
+        val lead = list.firstOrNull { it.streamId == on } ?: return list
+        if (lead == list.first()) return list
+        app.opentv.core.EventLog.log("player", "living room on ${lead.streamId}: starting from it")
+        return listOf(lead) + (list - lead)
+    }
+
     /** Plays a logical channel from its preferred quality, with a fresh fallback chain. */
     suspend fun startChannel(channel: Channel) {
         listedId = channel.id
         listedChannel = channel
         // A match's feeds ranked by "Watch automatically": play down that ranking instead.
-        val ranked = MatchFeeds.forFeed(channel.id)?.mapNotNull { graph.catalogRepository.channel(it) }
+        val ranked = MatchFeeds.forFeed(channel.id)?.mapNotNull { graph.catalogRepository.channel(it) }?.let { livingRoomFirst(it) }
         matchFeeds = !ranked.isNullOrEmpty()
         if (!ranked.isNullOrEmpty()) {
             // The picker lists them in the ranking's order, numbered as on the football home.
@@ -526,7 +548,7 @@ fun PlayerScreen(
         }
         val known = WorkingVariants.forChannel(channel)?.let { id -> preferred.firstOrNull { it.id == id } }
         val first = listOfNotNull(picked, known).distinct()
-        tryOrder = first + (preferred - first.toSet())
+        tryOrder = livingRoomFirst(first + (preferred - first.toSet()))
         tried = emptySet()
         stallReturnId = null
         manualPick = false
@@ -2291,6 +2313,9 @@ private const val FALLBACK_NOTICE_MILLIS = 3_000L
 
 /** How long a channel that just ended waits for the relay to show the living room's new channel. */
 private const val LINE_TAKEN_WAIT_MILLIS = 4_000L
+
+/** How long a channel start waits on the relay to say what the living room is on. */
+private const val LIVING_ROOM_ASK_MILLIS = 1_500L
 
 /** How many times the shared channel is started again while the relay says it's on. */
 private const val SHARED_RETRIES = 4
