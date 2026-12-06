@@ -45,6 +45,23 @@ object FeedLabel {
         )
     }
 
+    /**
+     * The restream source as the Quality list says it: several words by their initials
+     * ("High Quality" → "HQ"), one word as the provider writes it ("Stellina", "SAT", "DVS").
+     */
+    fun sourceOf(qualityLabel: String): String {
+        val out = ArrayList<String>()
+        for (segment in qualityLabel.split('·')) {
+            val rest = segment.trim().split(' ').filter { it.isNotEmpty() && ChannelNameNormalizer.qualityRankOfToken(it) == null }
+            when {
+                rest.isEmpty() -> Unit
+                rest.size == 1 -> out += rest[0].let { w -> if (w.all { !it.isUpperCase() }) w.replaceFirstChar { it.titlecase() } else w }
+                else -> out += rest.joinToString("") { it.take(1).uppercase() }
+            }
+        }
+        return out.distinct().joinToString(" · ")
+    }
+
     /** A source of several words by its initials ("High Quality" → "HQ"); one word in capitals. */
     private fun shortSource(words: List<String>): String =
         if (words.size == 1) words[0].uppercase() else words.joinToString("") { it.take(1).uppercase() }
