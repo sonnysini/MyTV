@@ -330,7 +330,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
                 zapOrder(g)
             }
             if (ordered.isEmpty()) return@mapNotNull null
-            gameOf(g.match, ordered) to ordered.first()
+            gameOf(g.match, ordered, sources(g).associate { it.feed.id to it.probe }) to ordered.first()
         }.distinctBy { it.second.id } // one feed can't open two games: the queue keys on it
         MatchFeeds.set(games.map { it.first })
         PlaybackQueue.items = games.map { (g, lead) -> PlaybackQueue.Item(lead.id, g.title, lead.logoUrl) }
@@ -469,7 +469,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
     private fun titleOf(m: Match) = if (m.goals) m.home.name else "${m.home.name} - ${m.away.name}"
 
     /** [m] as the player shows it: a channel of its own, airing the game. */
-    private fun gameOf(m: Match, feeds: List<Channel>): MatchFeeds.Game {
+    private fun gameOf(m: Match, feeds: List<Channel>, probes: Map<Long, AutoScan.Probe?> = emptyMap()): MatchFeeds.Game {
         val app = getApplication<Application>()
         val league = leagueName(m.league)
         val round = m.round?.takeIf { r -> r.isNotEmpty() && r.all(Char::isDigit) }
@@ -478,6 +478,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
             title = titleOf(m),
             feeds = feeds.map { it.id },
             names = feeds.associate { it.id to nameOf(it) },
+            rows = feeds.associate { it.id to rowOf(it, probes[it.id]) },
             homeCrest = m.home.crestUrl,
             awayCrest = m.away.crestUrl.takeUnless { m.goals },
             teams = if (m.goals) emptyList() else listOf(m.home.name, m.away.name),
@@ -489,6 +490,17 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
                 else -> app.getString(R.string.player_match_about_no_round, titleOf(m), league)
             },
         )
+    }
+
+    /** "Genoa [1080p] [50 fps] … Stellina": measured when looked at, else the claimed quality. */
+    private fun rowOf(c: Channel, probe: AutoScan.Probe?): MatchFeeds.FeedRow {
+        val parts = FeedLabel.split(c.shownName, c.qualityLabel)
+        val badges = if (probe != null) {
+            listOfNotNull(FeedLabel.resolution(probe.height), probe.fps?.let { "$it fps" })
+        } else {
+            listOfNotNull(parts.claimed.ifBlank { null })
+        }
+        return MatchFeeds.FeedRow(parts.name, badges, FeedLabel.sourceOf(c.qualityLabel))
     }
 
     private fun nameOf(c: Channel) = listOf(c.shownName, c.qualityLabel).filter(String::isNotBlank).joinToString(" · ")

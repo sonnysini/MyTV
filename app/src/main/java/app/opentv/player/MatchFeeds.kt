@@ -12,6 +12,12 @@ package app.opentv.player
  * channels — instead of one channel's qualities. Kept until another list is played from.
  */
 object MatchFeeds {
+    /**
+     * A feed as the Quality list shows it: the channel, then what the scan measured as badges
+     * ("1080p", "50 fps"; the claimed quality when never looked at), the source at the far end.
+     */
+    data class FeedRow(val name: String, val badges: List<String>, val source: String)
+
     data class Game(
         val matchId: Long,
         /** "Inter - Milan". */
@@ -20,6 +26,7 @@ object MatchFeeds {
         val feeds: List<Long>,
         /** As the football home shows them ("Lazio · FHD · DVS"). */
         val names: Map<Long, String> = emptyMap(),
+        val rows: Map<Long, FeedRow> = emptyMap(),
         /**
          * What the player shows the game as, a channel of its own: the crests for a logo (home in
          * front; no away on the goal show), its slot from kick-off, "Serie A · 10ª giornata" for
@@ -57,6 +64,8 @@ object MatchFeeds {
     fun indexOf(channelId: Long): Int = games.indexOfFirst { channelId in it.feeds }
 
     fun name(channelId: Long): String? = gameOf(channelId)?.names?.get(channelId)
+
+    fun row(channelId: Long): FeedRow? = gameOf(channelId)?.rows?.get(channelId)
 
     /** [channelId]'s 1-based place in its game's ranking, null when not a match feed. */
     fun place(channelId: Long): Int? = gameOf(channelId)?.feeds?.indexOf(channelId)?.takeIf { it >= 0 }?.plus(1)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.74.0 — 6 December 2026
+
+- **Match qualities easier to read.** In a game's Quality list each feed now reads as the channel
+  first ("Genoa"), then what the scan measured in the same boxes as the player's bar ("1080p",
+  "50 fps"), and the source at the far right (HQ, Stellina, SAT, DVS, Kali…). A feed never looked at
+  shows the quality its name claims instead. The feed playing keeps its teal highlight.
+
 ## 0.73.0 — 6 December 2026
 
 - **The living room takes the line: the other TVs follow by themselves.** Behind the home relay,

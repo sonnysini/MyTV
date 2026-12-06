@@ -1406,6 +1406,7 @@ fun PlayerScreen(
                 onResize = { resizeMode = it; settings.setPlayerResizeMode(it) },
                 onTune = { pickByHand(it) },
                 variantName = { variantName(it) },
+                matchFeeds = matchFeeds,
                 kicker = channelTitle,
                 firstFocus = panelFocus,
                 onDone = { panel = Panel.NONE; interaction++ },
@@ -2021,6 +2022,8 @@ private fun OptionPanel(
     onResize: (Int) -> Unit,
     onTune: (Channel) -> Unit,
     variantName: (Channel) -> String,
+    /** [variants] are a game's feeds: rows with the scan's badges and the source at the end. */
+    matchFeeds: Boolean = false,
     kicker: String,
     firstFocus: FocusRequester,
     onDone: () -> Unit,
@@ -2032,7 +2035,17 @@ private fun OptionPanel(
     val stretchLabel = stringResource(R.string.player_aspect_stretch)
     val sections: List<Pair<Panel, List<Option>>> = listOfNotNull(
         (Panel.QUALITY to variants.map { v ->
-            Option(if (v.qualityLabel.isEmpty()) standardLabel else variantName(v), v.id == currentId) { onTune(v); onDone() }
+            val row = if (matchFeeds) MatchFeeds.row(v.id) else null
+            if (row != null) {
+                Option(
+                    (MatchFeeds.place(v.id)?.let { "$it. " } ?: "") + row.name,
+                    v.id == currentId,
+                    badges = row.badges,
+                    trailing = row.source.ifBlank { null },
+                ) { onTune(v); onDone() }
+            } else {
+                Option(if (v.qualityLabel.isEmpty()) standardLabel else variantName(v), v.id == currentId) { onTune(v); onDone() }
+            }
         }).takeIf { variants.size > 1 },
         Panel.AUDIO to buildAudioOptions(controller, tracks, onDone),
         Panel.SUBTITLES to buildSubtitleOptions(controller, settings, tracks, offLabel, onDone),
@@ -2108,6 +2121,8 @@ private fun OptionPanel(
                         option.label,
                         if (si == targetSection && i == targetRow) Modifier.focusRequester(firstFocus) else Modifier,
                         selected = option.selected,
+                        badges = option.badges,
+                        trailing = option.trailing,
                         onClick = option.onClick,
                     )
                 }
@@ -2116,7 +2131,13 @@ private fun OptionPanel(
     }
 }
 
-private data class Option(val label: String, val selected: Boolean, val onClick: () -> Unit)
+private data class Option(
+    val label: String,
+    val selected: Boolean,
+    val badges: List<String> = emptyList(),
+    val trailing: String? = null,
+    val onClick: () -> Unit,
+)
 
 @OptIn(UnstableApi::class)
 private fun buildSubtitleOptions(

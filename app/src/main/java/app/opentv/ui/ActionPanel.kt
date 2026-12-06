@@ -255,6 +255,10 @@ fun ActionRow(
     badge: String? = null,
     /** A second, smaller line under the label. */
     subtitle: String? = null,
+    /** Outlined boxes right after the label ("1080p", "50 fps"), like the player's bar. */
+    badges: List<String> = emptyList(),
+    /** Plain text at the far right (a match feed's source); takes the ✓'s place. */
+    trailing: String? = null,
     onClick: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -289,14 +293,29 @@ fun ActionRow(
             )
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                label,
-                color = fg,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    label,
+                    Modifier.weight(1f, fill = false),
+                    color = fg,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                badges.forEach { b ->
+                    Text(
+                        b,
+                        color = fg.copy(alpha = 0.9f),
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .border(1.dp, fg.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
             if (subtitle != null) Text(
                 subtitle,
                 color = faint,
@@ -313,7 +332,14 @@ fun ActionRow(
             letterSpacing = 1.sp,
             maxLines = 1,
         )
-        if (selected) Icon(
+        if (trailing != null) Text(
+            trailing,
+            color = if (focused || selected) scheme.primary else scheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+        if (selected && trailing == null) Icon(
             painterResource(R.drawable.ic_act_check),
             contentDescription = null,
             tint = scheme.primary,
