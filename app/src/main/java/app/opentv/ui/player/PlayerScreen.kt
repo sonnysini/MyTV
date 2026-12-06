@@ -140,6 +140,7 @@ import app.opentv.core.SleepTimer
 import app.opentv.core.findActivity
 import app.opentv.ui.openInExternalPlayer
 import app.opentv.core.requestIgnoreBatteryOptimizations
+import app.opentv.core.SharedChannel
 import app.opentv.data.model.Channel
 import app.opentv.data.model.Programme
 import app.opentv.data.model.shownName
@@ -276,6 +277,17 @@ fun PlayerScreen(
     var fallbackNotice by remember { mutableStateOf<String?>(null) }
     // Every variant of the channel failed or timed out: say so instead of spinning forever.
     var unavailable by remember { mutableStateOf(false) }
+    // Behind the home relay: its shared channel in this source's list (null elsewhere), and whether
+    // the relay is being asked if the living room took the line (see unlessLineTaken).
+    var relayShared by remember { mutableStateOf<Channel?>(null) }
+    var lineCheck by remember { mutableStateOf(false) }
+    // Fresh starts of the shared channel since its last picture (see fallBack).
+    var sharedRetries by remember { mutableIntStateOf(0) }
+    var lineAfter by remember { mutableStateOf<(() -> Unit)?>(null) }
+    LaunchedEffect(listedChannel?.sourceId) {
+        val source = listedChannel?.sourceId
+        relayShared = source?.let { runCatching { graph.catalogRepository.channelByStreamId(it, SharedChannel.STREAM_ID) }.getOrNull() }
+    }
     // The variant that was playing before a stall switch: if every other one then fails to start,
     // go back to it rather than give up — it was working a moment ago.
     var stallReturnId by remember { mutableStateOf<Long?>(null) }
@@ -524,8 +536,48 @@ fun PlayerScreen(
     /** Whether the automatic switches leave the playing variant alone: picked by hand, and set to. */
     fun holdingPick(): Boolean = manualPick && settings.manualSourceMode.value != ManualSourceMode.AUTO
 
+    /**
+     * Behind the home relay a channel can stop because the living room took the provider's one
+     * line for another channel. Before any fallback, ask the relay: if its shared channel is on
+     * with something else, go there by ourselves and say why. Elsewhere [proceed] runs at once.
+     */
+    fun unlessLineTaken(waitMillis: Long = 0, proceed: () -> Unit) {
+        val shared = relayShared
+        val playing = variants.firstOrNull { it.id == currentId }
+        if (shared == null || playing == null || SharedChannel.isShared(playing) ||
+            listedChannel?.let(SharedChannel::isShared) == true || handedOff || backgrounded
+        ) {
+            proceed()
+            return
+        }
+        if (lineCheck) {
+            // One question at a time; a fallback asked for meanwhile runs if the line is ours.
+            lineAfter = proceed
+            return
+        }
+        lineCheck = true
+        lineAfter = proceed
+        val id = currentId
+        scope.launch {
+            val server = graph.sourceRepository.byId(shared.sourceId)?.url
+            val on = server?.let { SharedChannel.onNow(graph.httpClient, it, waitMillis) }
+            lineCheck = false
+            val after = lineAfter
+            lineAfter = null
+            if (currentId != id || handedOff || backgrounded) return@launch
+            if (on != null && variants.none { it.streamId == on }) {
+                app.opentv.core.EventLog.log("player", "line taken by the living room: shared channel ($on)")
+                fallbackNotice = context.getString(R.string.player_line_taken)
+                listedChannel?.let { previousChannel = it }
+                startChannel(shared)
+            } else {
+                after?.invoke()
+            }
+        }
+    }
+
     /** The current variant didn't start: move on to the next untried quality, if there is one. */
-    fun fallBack() {
+    fun fallBackNow() {
         if (started || unavailable || handedOff || backgrounded || holdingPick()) return
         val next = if (settings.qualityFallback.value) tryOrder.firstOrNull { it.id !in tried } else null
         val back = stallReturnId?.let { id -> variants.firstOrNull { it.id == id } }
@@ -545,11 +597,35 @@ fun PlayerScreen(
         tuneTo(next)
     }
 
+    fun fallBack() {
+        if (started || unavailable || handedOff || backgrounded || holdingPick()) return
+        val playing = variants.firstOrNull { it.id == currentId }
+        if (playing != null && SharedChannel.isShared(playing) && sharedRetries < SHARED_RETRIES) {
+            // The shared channel is one feed that the living room can change under us while it
+            // starts (its own quality fallback): while the relay says it's on, start it again.
+            val id = currentId
+            scope.launch {
+                val server = graph.sourceRepository.byId(playing.sourceId)?.url
+                val on = server?.let { SharedChannel.onNow(graph.httpClient, it) }
+                if (currentId != id || started || unavailable || handedOff || backgrounded) return@launch
+                if (on != null) {
+                    sharedRetries++
+                    app.opentv.core.EventLog.log("player", "shared channel not started yet: again ($sharedRetries)")
+                    tuneTo(playing)
+                } else {
+                    fallBackNow()
+                }
+            }
+            return
+        }
+        unlessLineTaken { fallBackNow() }
+    }
+
     /**
      * A playing stream stopped moving, or keeps stuttering ([notice] says which): on to the next
      * variant, wrapping round, or retry the only one.
      */
-    fun stallSwitch(notice: Int = R.string.player_stall_fallback) {
+    fun stallSwitchNow(notice: Int) {
         val next = StallWatch.nextAfter(tryOrder.ifEmpty { variants }, currentId) { it.id }
         if (next == null) {
             controller.retry()
@@ -568,6 +644,8 @@ fun PlayerScreen(
         manualPick = false
         tuneTo(next)
     }
+
+    fun stallSwitch(notice: Int = R.string.player_stall_fallback) = unlessLineTaken { stallSwitchNow(notice) }
 
     fun playChannelId(id: Long) {
         // Remember where we came from so "Last channel" can bounce straight back. Quality switches
@@ -629,6 +707,7 @@ fun PlayerScreen(
             when (s) {
                 is PlayerController.State.Playing -> {
                     started = true
+                    sharedRetries = 0
                     stallReturnId = null
                     val listed = listedChannel
                     val id = currentId
@@ -640,7 +719,10 @@ fun PlayerScreen(
                     }
                 }
                 is PlayerController.State.Error ->
-                    if (holdingPick() && !started) {
+                    if (started) {
+                        // Mid-stream: behind the relay, maybe the living room took the line.
+                        unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
+                    } else if (holdingPick()) {
                         // A hand-picked source that errors gets another go rather than being left.
                         val id = currentId
                         scope.launch {
@@ -650,8 +732,21 @@ fun PlayerScreen(
                     } else {
                         fallBack()
                     }
+                // A live stream that stops or ends: behind the relay, maybe the living room took the
+                // line. Asked at once, not after the stall wait; a no-op anywhere else.
+                is PlayerController.State.Buffering,
+                is PlayerController.State.Idle -> if (started) unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
                 else -> Unit
             }
+        }
+    }
+
+    // The live feed cut by the server, seen at once (the buffer would hide it for many seconds).
+    LaunchedEffect(Unit) {
+        var seen = controller.streamCuts.value
+        controller.streamCuts.collect { n ->
+            if (n != seen && started) unlessLineTaken(LINE_TAKEN_WAIT_MILLIS) {}
+            seen = n
         }
     }
 
@@ -2172,6 +2267,12 @@ private const val EPG_RETRY_MILLIS = 5 * 60_000L
 private const val GROUP_LOAD_TIMEOUT_MILLIS = 5_000L
 private const val NUMBER_ENTRY_TIMEOUT_MILLIS = 2_000L
 private const val FALLBACK_NOTICE_MILLIS = 3_000L
+
+/** How long a channel that just ended waits for the relay to show the living room's new channel. */
+private const val LINE_TAKEN_WAIT_MILLIS = 4_000L
+
+/** How many times the shared channel is started again while the relay says it's on. */
+private const val SHARED_RETRIES = 4
 // "Restart" shows once a programme has been on a minute: before that, live is the start.
 private const val RESTART_MIN_ELAPSED_MILLIS = 60_000L
 private const val MANUAL_RETRY_MILLIS = 2_000L

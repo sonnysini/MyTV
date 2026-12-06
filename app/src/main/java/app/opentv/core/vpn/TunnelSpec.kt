@@ -23,8 +23,22 @@ data class TunnelSpec(
     val keepaliveSeconds: Int = 25,
     /** Server load in percent when known (NordVPN reports it), for the status line. */
     val load: Int? = null,
+    /**
+     * The file's AllowedIPs. Empty or a default route (0.0.0.0/0, ::/0): everything goes through,
+     * as with NordVPN. Anything narrower (a home server's tunnel, e.g. 10.77.0.1/32): [split].
+     */
+    val allowedIps: List<String> = emptyList(),
 ) {
     val hasV6: Boolean get() = addresses.any { ':' in it }
+
+    /**
+     * Split tunnel: only [allowedIps] go through (even private ones, the far end is a home network),
+     * everything else and every name lookup stay on the local connection.
+     */
+    val split: Boolean get() = allowedIps.isNotEmpty() && allowedIps.none { Cidr.isDefaultRoute(it) }
+
+    /** The ranges [split] sends through the tunnel. */
+    val routes: List<Cidr> by lazy { if (split) allowedIps.mapNotNull { Cidr.parse(it) } else emptyList() }
 
     /** WireGuard's configuration text for this server, reached at [endpointIp]. */
     fun uapi(endpointIp: String): String = buildString {
@@ -34,10 +48,15 @@ data class TunnelSpec(
         val host = if (':' in endpointIp) "[$endpointIp]" else endpointIp
         append("endpoint=").append(host).append(':').append(endpointPort).append('\n')
         if (keepaliveSeconds > 0) append("persistent_keepalive_interval=").append(keepaliveSeconds).append('\n')
-        // Everything the app sends goes through: the app itself decides what to send (local
-        // addresses never reach the tunnel), so the server's own AllowedIPs list is not needed.
-        append("allowed_ip=0.0.0.0/0\n")
-        if (hasV6) append("allowed_ip=::/0\n")
+        if (split) {
+            // Only the file's ranges: the far end routes nothing else.
+            routes.forEach { append("allowed_ip=").append(it).append('\n') }
+        } else {
+            // Everything the app sends goes through: the app itself decides what to send (local
+            // addresses never reach the tunnel), so the server's own AllowedIPs list is not needed.
+            append("allowed_ip=0.0.0.0/0\n")
+            if (hasV6) append("allowed_ip=::/0\n")
+        }
     }
 
     companion object {
@@ -109,6 +128,9 @@ object WireGuardConf {
             presharedKey = peer["presharedkey"],
             mtu = iface["mtu"]?.toIntOrNull() ?: 1420,
             keepaliveSeconds = peer["persistentkeepalive"]?.toIntOrNull() ?: 25,
+            allowedIps = list(peer["allowedips"]).also { ips ->
+                require(ips.all { Cidr.parse(it) != null }) { "AllowedIPs not valid" }
+            },
         )
     }
 
@@ -126,5 +148,39 @@ object WireGuardConf {
             require(port != null) { "Endpoint without port" }
             host to port
         }
+    }
+}
+
+/** An address range as WireGuard writes it ("10.77.0.1/32", "10.0.0.0/8", a bare address = one host). */
+class Cidr private constructor(private val network: ByteArray, private val prefix: Int) {
+
+    operator fun contains(address: java.net.InetAddress): Boolean {
+        val a = address.address
+        if (a.size != network.size) return false
+        var bits = prefix
+        for (i in a.indices) {
+            if (bits <= 0) return true
+            val mask = if (bits >= 8) 0xFF else (0xFF shl (8 - bits)) and 0xFF
+            if ((a[i].toInt() and mask) != (network[i].toInt() and mask)) return false
+            bits -= 8
+        }
+        return true
+    }
+
+    override fun toString(): String =
+        (java.net.InetAddress.getByAddress(network).hostAddress ?: "") + "/" + prefix
+
+    companion object {
+        fun parse(text: String): Cidr? {
+            val t = text.trim()
+            val ip = LocalRoutes.literal(t.substringBefore('/')) ?: return null
+            val bytes = ip.address
+            val max = bytes.size * 8
+            val prefix = if ('/' in t) t.substringAfter('/').toIntOrNull() ?: return null else max
+            if (prefix !in 0..max) return null
+            return Cidr(bytes, prefix)
+        }
+
+        fun isDefaultRoute(text: String): Boolean = parse(text)?.prefix == 0
     }
 }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.73.0 — 6 December 2026
+
+- **The living room takes the line: the other TVs follow by themselves.** Behind the home relay,
+  when the main TV (living room) starts a different channel and the one you are watching drops,
+  MyTV notices at once and moves to the **Shared channel**, saying "The living room took the line
+  → Shared channel". While the relay says the shared channel is on, it is started again rather
+  than given up if the living room changes feed as it starts. Sources without the relay: nothing
+  changes.
+- **Shared channel in Favourites (0.71).** Behind the relay, the first row of ★ is the shared
+  channel: "not available" with its own logo when the living room watches nothing, otherwise the
+  name, logo and guide of the channel on there. Only sources that list it (the relay) show it.
+- **WireGuard to home (0.72).** A WireGuard file with narrow AllowedIPs (not 0.0.0.0/0) is a split
+  tunnel: only those addresses, private ones included, go through it; everything else and name
+  lookups stay direct. The tunnel counts as up while its handshake is recent. Used to watch the
+  home relay from outside.
+- **Football: FotMob signature (0.70.3).** FotMob's API calls are signed again (it refused unsigned
+  ones from 1 December): fixtures and results are back.
+
 ## 0.70.2 — 2 December 2026
 
 - **VPN: a server the provider turns away is skipped.** Some NordVPN servers work fine but the

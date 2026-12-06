@@ -50,6 +50,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import android.util.Log
 import app.opentv.core.StatusBus
+import app.opentv.core.SharedChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +70,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -599,10 +602,13 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
             .flatMapLatest { (key, source) ->
                 val channelFlow = when {
                     key.query.isNotBlank() -> graph.catalogRepository.searchChannels(key.query)
+                    // The relay's shared channel has a row of its own on top: never twice.
                     key.favs -> graph.catalogRepository.observeFavouriteChannels()
+                        .map { list -> list.filterNot(SharedChannel::isShared) }
                     key.categoryIds != null -> graph.catalogRepository.observeChannelsIn(key.categoryIds)
                     else -> graph.catalogRepository.observeChannels(source)
                 }
+                val sharedFlow = if (key.favs && key.query.isBlank()) sharedChannelState(source) else flowOf(null)
                 // Combine the (per-category) channel list with the shared, already-grouped
                 // programme index. Switching category rebuilds only the channel→row grouping;
                 // the heavy programme grouping happened once and is reused, so a tap is quick.
@@ -610,7 +616,7 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
                 // rows) can take longer than 60s, and a tick landing mid-build would cancel and
                 // restart it via flatMapLatest so it would never finish. "Now" is captured per
                 // build instead; the guide's live progress bars advance off the screen's clock.
-                combine(channelFlow, programmeIndex, settings.liveChannelOrder) { channels, byEpgChannel, channelOrder ->
+                combine(channelFlow, programmeIndex, settings.liveChannelOrder, sharedFlow) { channels, byEpgChannel, channelOrder, shared ->
                     val now = System.currentTimeMillis()
                     // Scope to the chosen provider. The "All" branch already fetched only this source
                     // in SQL, so this is a no-op there; for favourites/search/category (which don't
@@ -640,7 +646,8 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
                     val built = buildRows(shifted, byEpgChannel.orEmpty(), now, reportProgress = firstBuild)
                     // The order the user set for this group from the phone page, if any.
                     val order = if (key.favs || key.query.isNotBlank()) null else key.groupKey?.let(channelOrder::get)
-                    val rows = if (order == null) built else LiveLayout.ordered(built, order) { listOf(it.orderKey) }
+                    val ordered = if (order == null) built else LiveLayout.ordered(built, order) { listOf(it.orderKey) }
+                    val rows = shared?.let { listOf(sharedRow(it, byEpgChannel.orEmpty(), now)) + ordered } ?: ordered
                     rows to (byEpgChannel != null)
                 }
                     // Rows built before the guide is read would replace the snapshot's full rows
@@ -664,6 +671,61 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
                 rowsLoaded.value = true
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), snapshotRowsFor(startSnapshot).orEmpty())
+
+    /** The relay's shared channel ([SharedChannel]) and the channel on it now, if any. */
+    private data class SharedState(val shared: Channel, val playing: Channel?)
+
+    /**
+     * The shared channel of the chosen provider (any, with none chosen) and what it plays, kept
+     * up to date while the favourites are on screen. Null when no source lists it: only a source
+     * behind the home relay does, so everyone else never sees the row.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun sharedChannelState(source: Long?): Flow<SharedState?> =
+        graph.catalogRepository.observeChannelsByStreamId(SharedChannel.STREAM_ID)
+            .map { list -> list.firstOrNull { source == null || it.sourceId == source } }
+            .distinctUntilChanged()
+            .flatMapLatest { shared ->
+                if (shared == null) flowOf(null)
+                else flow<SharedState?> {
+                    // "Not available" at once: the list must not wait on the relay.
+                    emit(SharedState(shared, null))
+                    val server = graph.sourceRepository.byId(shared.sourceId)?.url ?: return@flow
+                    emitAll(
+                        SharedChannel.watch(graph.httpClient, server).map { id ->
+                            SharedState(shared, id?.let { graph.catalogRepository.channelByStreamId(shared.sourceId, it) })
+                        },
+                    )
+                }
+            }
+
+    /**
+     * The shared channel's row: "not available" when the living room watches nothing, else the
+     * name, logo and guide of the channel it watches — but it still plays the shared stream.
+     */
+    private fun sharedRow(state: SharedState, byEpgChannel: Map<String, List<Programme>>, now: Long): Row {
+        val playing = state.playing
+        if (playing == null) {
+            val off = state.shared.copy(
+                displayName = AppText.get(R.string.shared_channel_off),
+                customName = null,
+                logoUrl = "android.resource://${getApplication<Application>().packageName}/${R.drawable.ic_shared_channel}",
+                guideLogoUrl = null,
+            )
+            return Row(off, listOf(off), null, null, emptyList())
+        }
+        val guide = buildRows(listOf(playing), byEpgChannel, now).first()
+        val on = state.shared.copy(
+            displayName = playing.shownName,
+            customName = null,
+            logoUrl = playing.logoUrl,
+            guideLogoUrl = playing.guideLogoUrl,
+            epgChannelId = playing.epgChannelId,
+            matchedEpgId = playing.matchedEpgId,
+            epgOverrideId = playing.epgOverrideId,
+        )
+        return Row(on, listOf(on), guide.now, guide.next, guide.programmes)
+    }
 
     private fun buildRows(
         channels: List<Channel>,
