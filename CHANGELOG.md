@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.74.1 — 6 December 2026
+
+- **Another TV starts from the living room's feed.** Behind the home relay, when the living room is
+  already watching one of the channel's or game's feeds, another TV opening it starts from that same
+  feed (the only one it can share) instead of a remembered pick the relay would refuse, which made
+  it try the feeds one after another. If that feed is slow to start there, it is tried again
+  (a few times) rather than the others, which the relay would refuse anyway.
+
 ## 0.74.0 — 6 December 2026
 
 - **Match qualities easier to read.** In a game's Quality list each feed now reads as the channel
