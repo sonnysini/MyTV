@@ -281,6 +281,8 @@ fun PlayerScreen(
     // the relay is being asked if the living room took the line (see unlessLineTaken).
     var relayShared by remember { mutableStateOf<Channel?>(null) }
     var lineCheck by remember { mutableStateOf(false) }
+    // Fresh starts of the shared channel since its last picture (see fallBack).
+    var sharedRetries by remember { mutableIntStateOf(0) }
     var lineAfter by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(listedChannel?.sourceId) {
         val source = listedChannel?.sourceId
@@ -597,6 +599,25 @@ fun PlayerScreen(
 
     fun fallBack() {
         if (started || unavailable || handedOff || backgrounded || holdingPick()) return
+        val playing = variants.firstOrNull { it.id == currentId }
+        if (playing != null && SharedChannel.isShared(playing) && sharedRetries < SHARED_RETRIES) {
+            // The shared channel is one feed that the living room can change under us while it
+            // starts (its own quality fallback): while the relay says it's on, start it again.
+            val id = currentId
+            scope.launch {
+                val server = graph.sourceRepository.byId(playing.sourceId)?.url
+                val on = server?.let { SharedChannel.onNow(graph.httpClient, it) }
+                if (currentId != id || started || unavailable || handedOff || backgrounded) return@launch
+                if (on != null) {
+                    sharedRetries++
+                    app.opentv.core.EventLog.log("player", "shared channel not started yet: again ($sharedRetries)")
+                    tuneTo(playing)
+                } else {
+                    fallBackNow()
+                }
+            }
+            return
+        }
         unlessLineTaken { fallBackNow() }
     }
 
@@ -686,6 +707,7 @@ fun PlayerScreen(
             when (s) {
                 is PlayerController.State.Playing -> {
                     started = true
+                    sharedRetries = 0
                     stallReturnId = null
                     val listed = listedChannel
                     val id = currentId
@@ -2248,6 +2270,9 @@ private const val FALLBACK_NOTICE_MILLIS = 3_000L
 
 /** How long a channel that just ended waits for the relay to show the living room's new channel. */
 private const val LINE_TAKEN_WAIT_MILLIS = 4_000L
+
+/** How many times the shared channel is started again while the relay says it's on. */
+private const val SHARED_RETRIES = 4
 // "Restart" shows once a programme has been on a minute: before that, live is the start.
 private const val RESTART_MIN_ELAPSED_MILLIS = 60_000L
 private const val MANUAL_RETRY_MILLIS = 2_000L
