@@ -637,6 +637,7 @@
     <string name="settings_ui_scale_note">Riduci per vedere più canali sullo schermo, aumenta per leggere da lontano.</string>
     <string name="settings_quality_timeout">Attesa prima di cambiare: %1$s s</string>
     <string name="player_quality_fallback">%1$s non disponibile → %2$s</string>
+    <string name="player_line_taken">La TV principale ha preso la linea → Canale condiviso</string>
     <string name="settings_stall_fallback_title">Cambia flusso se si blocca</string>
     <string name="settings_stall_fallback_subtitle">Durante la visione, se l\'immagine si blocca o resta in caricamento, passa da solo al flusso successivo del canale.</string>
     <string name="settings_controls_timeout">Barra del player sparisce dopo: %1$d s</string>

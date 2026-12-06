@@ -704,6 +704,7 @@
     <string name="settings_ui_scale_note">Shrink to fit more channels on screen, enlarge to read from further away.</string>
     <string name="settings_quality_timeout">Wait before switching: %1$s s</string>
     <string name="player_quality_fallback">%1$s not available → %2$s</string>
+    <string name="player_line_taken">The living room took the line → Shared channel</string>
     <string name="settings_stall_fallback_title">Switch stream if it freezes</string>
     <string name="settings_stall_fallback_subtitle">While watching, if the picture freezes or keeps loading, move to the channel\'s next stream on its own.</string>
     <string name="settings_controls_timeout">Player bar hides after: %1$d s</string>

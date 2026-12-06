@@ -41,6 +41,22 @@ object SharedChannel {
         }
     }.distinctUntilChanged()
 
+    /**
+     * The stream id on the shared channel, asked until it is on or [waitMillis] runs out: a
+     * channel taken by the living room shows up there a moment after the old one closes.
+     */
+    suspend fun onNow(http: OkHttpClient, serverUrl: String, waitMillis: Long = 0): String? {
+        val url = serverUrl.trimEnd('/') + "/shared.json"
+        val until = System.currentTimeMillis() + waitMillis
+        while (true) {
+            fetch(http, url)?.let { return it }
+            if (System.currentTimeMillis() + RECHECK_MILLIS > until) return null
+            delay(RECHECK_MILLIS)
+        }
+    }
+
+    private const val RECHECK_MILLIS = 500L
+
     private suspend fun fetch(http: OkHttpClient, url: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             http.newCall(Request.Builder().url(url).build()).execute().use { resp ->
