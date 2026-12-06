@@ -496,7 +496,11 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
     private fun rowOf(c: Channel, probe: AutoScan.Probe?): MatchFeeds.FeedRow {
         val parts = FeedLabel.split(c.shownName, c.qualityLabel)
         val badges = if (probe != null) {
-            listOfNotNull(FeedLabel.resolution(probe.height), probe.fps?.let { "$it fps" })
+            listOfNotNull(
+                FeedLabel.resolution(probe.height),
+                probe.fps?.let { "$it fps" },
+                probe.kbps?.let { String.format(java.util.Locale.ITALY, "%.1f Mbps", it / 1000.0) },
+            )
         } else {
             listOfNotNull(parts.claimed.ifBlank { null })
         }
