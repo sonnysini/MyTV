@@ -906,6 +906,12 @@
     <string name="settings_menu_style_note">Barra: chiusa mostra le icone, con ◀ si apre con i nomi e sposta la pagina. Schermo intero: a riposo niente menu, la pagina occupa tutta la larghezza; ◀ dal bordo lo fa entrare. Solo compatto: solo icone, non si apre mai.</string>
     <!-- Settings page: rail beside drop-downs (0.62.0) -->
     <string name="set_rail_parental">Parental</string>
+    <string name="set_rail_phone">Telefono</string>
+    <string name="set_phone_title">Gestisci da telefono</string>
+    <string name="set_phone_desc">Da telefono o PC, sulla stessa rete wifi</string>
+    <string name="set_phone_body">Inquadra il QR col telefono: finché resti su questa pagina puoi gestire tutte le impostazioni da lì, le modifiche arrivano subito sulla tua TV!</string>
+    <string name="set_phone_link">Oppure apri:</string>
+    <string name="set_phone_private">Collegamento privato: funziona solo sulla rete di casa tua.</string>
     <string name="set_sources_desc">Da dove arrivano canali, film e guida</string>
     <string name="set_channels_desc">Cosa vedi nella TV in diretta e come è organizzato</string>
     <string name="set_system_desc">Sincronizzazione, versione e aggiornamenti</string>

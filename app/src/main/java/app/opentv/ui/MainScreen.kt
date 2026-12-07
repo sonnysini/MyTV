@@ -390,7 +390,6 @@ fun MainScreen(
                   if (settingsShown || settingsOpen) {
                       SettingsPanel(
                           section = settingsSection,
-                          dimmed = menuFocused.value,
                           slots = settingsSlots,
                           onBackToRail = { runCatching { settingsFocus.requestFocus() } },
                           enterKey = if (settingsOpen) enterSettings else 0,

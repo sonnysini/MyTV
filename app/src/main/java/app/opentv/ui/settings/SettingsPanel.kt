@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -49,7 +47,8 @@ import kotlinx.coroutines.delay
 
 /**
  * The settings, as entries of the side menu: five on top, three at the bottom after the separator
- * (as Search and Settings in the app's menu), Account last.
+ * (as Search and Settings in the app's menu). Account lives inside System. [title] is the page's
+ * big title when it differs from the menu's short name.
  */
 enum class SettingsSection(
     @StringRes val label: Int,
@@ -57,15 +56,16 @@ enum class SettingsSection(
     @DrawableRes val icon: Int,
     @DrawableRes val iconFill: Int,
     val bottom: Boolean = false,
+    @StringRes val title: Int = label,
 ) {
     SOURCES(R.string.settings_hub_sources, R.string.set_sources_desc, R.drawable.ic_set_hard_drives, R.drawable.ic_set_hard_drives_fill),
     CHANNELS(R.string.settings_hub_channels, R.string.set_channels_desc, R.drawable.ic_set_squares_four, R.drawable.ic_set_squares_four_fill),
     APPEARANCE(R.string.settings_appearance, R.string.settings_appearance_subtitle, R.drawable.ic_set_palette, R.drawable.ic_set_palette_fill),
     PLAYBACK(R.string.settings_section_playback, R.string.settings_playback_subtitle, R.drawable.ic_set_play_circle, R.drawable.ic_set_play_circle_fill),
     RECORDINGS(R.string.nav_recordings, R.string.settings_recording_subtitle, R.drawable.ic_nav_recordings, R.drawable.ic_nav_recordings_fill),
+    PHONE(R.string.set_rail_phone, R.string.set_phone_desc, R.drawable.ic_set_device_mobile, R.drawable.ic_set_device_mobile_fill, bottom = true, title = R.string.set_phone_title),
     PARENTAL(R.string.set_rail_parental, R.string.settings_parental_subtitle, R.drawable.ic_set_lock_simple, R.drawable.ic_set_lock_simple_fill, bottom = true),
     SYSTEM(R.string.settings_hub_system, R.string.set_system_desc, R.drawable.ic_set_info, R.drawable.ic_set_info_fill, bottom = true),
-    ACCOUNT(R.string.settings_account_title, R.string.set_account_desc, R.drawable.ic_set_user_circle, R.drawable.ic_set_user_circle_fill, bottom = true),
 }
 
 /**
@@ -84,35 +84,30 @@ private class Entry(
     @DrawableRes val icon: Int,
     // A long list (categories, channels): the drop-down takes the page's height and scrolls inside.
     val tall: Boolean = false,
-    // Opens in a window over the page instead of a drop-down (the phone QR).
-    val window: Boolean = false,
     val body: @Composable (close: () -> Unit) -> Unit,
 )
 
 /**
  * The page right of the settings menu: kicker, big title, a line, then the section's rows. While the
- * focus is in the menu it is a dimmed preview of the section the focus is on. Rows with more inside
+ * focus is in the menu it is a preview, at full light, of the section the focus is on. Rows with more inside
  * open in place as drop-downs ([SetAccordion]), one at a time — no second-level pages. Back closes
  * the open drop-down; with none open it goes back to the menu ([onBackToRail]).
  */
 @Composable
 fun SettingsPanel(
     section: SettingsSection,
-    dimmed: Boolean,
     slots: SettingsSlots,
     onBackToRail: () -> Unit,
     // Bumped to move the focus into the page (OK or ▶ in the menu).
     enterKey: Int,
     modifier: Modifier = Modifier,
 ) {
-    val alpha by animateFloatAsState(if (dimmed) 0.55f else 1f, tween(220), label = "settingsDim")
     val firsts = remember { SettingsSection.values().associateWith { FocusRequester() } }
     Crossfade(
         targetState = section,
         animationSpec = tween(180),
         label = "settingsSection",
         modifier = modifier
-            .graphicsLayer { this.alpha = alpha }
             .focusOnEnter(key = enterKey, enabled = enterKey > 0, enter = { runCatching { firsts.getValue(section).requestFocus() }.isSuccess }),
     ) { s ->
       CompositionLocalProvider(LocalSettingsFirstFocus provides firsts.getValue(s)) {
@@ -125,7 +120,7 @@ fun SettingsPanel(
                 color = SetDim,
             )
             Text(
-                stringResource(s.label).uppercase(),
+                stringResource(s.title).uppercase(),
                 fontFamily = SetOswald,
                 fontSize = 50.sp,
                 letterSpacing = 0.5.sp,
@@ -150,7 +145,8 @@ private fun SectionBody(section: SettingsSection, slots: SettingsSlots, onBackTo
         // One screen each: it is the section, shown right on the page (it scrolls by itself).
         SettingsSection.RECORDINGS -> Embedded { RecordingSettingsScreen(onBack = onBackToRail) }
         SettingsSection.PARENTAL -> Embedded { ParentalControlsScreen(onBack = onBackToRail) }
-        SettingsSection.ACCOUNT -> Embedded { slots.account(onBackToRail) }
+        // Shown as soon as the menu is on it: the phone's page server runs while it is on screen.
+        SettingsSection.PHONE -> Embedded { WebManagerScreen() }
         SettingsSection.SOURCES -> Accordions(
             listOf(
                 Entry("providers", stringResource(R.string.settings_providers_title), stringResource(R.string.settings_providers_subtitle), R.drawable.ic_set_hard_drives) { slots.providers(it) },
@@ -166,13 +162,13 @@ private fun SectionBody(section: SettingsSection, slots: SettingsSlots, onBackTo
                 Entry("channels", stringResource(R.string.common_channels), stringResource(R.string.settings_channels_subtitle), R.drawable.ic_set_list_bullets, tall = true) { ChannelManagerScreen(onBack = it) },
                 Entry("grouping", stringResource(R.string.settings_grouping_title), stringResource(R.string.settings_grouping_subtitle), R.drawable.ic_set_link_simple) { GroupingScreen(onBack = it) },
                 Entry("logos", stringResource(R.string.settings_logos_title), stringResource(R.string.settings_logos_subtitle), R.drawable.ic_set_image) { LogoSettingsScreen(onBack = it) },
-                Entry("web", stringResource(R.string.settings_webmanager_title), stringResource(R.string.settings_webmanager_subtitle), R.drawable.ic_set_device_mobile, window = true) { WebManagerScreen(onBack = it) },
             ),
         )
         SettingsSection.SYSTEM -> Accordions(
             listOf(
-                Entry("sync", stringResource(R.string.settings_sync_title), stringResource(R.string.settings_sync_subtitle), R.drawable.ic_set_arrows_clockwise) { SyncScreen(onBack = it) },
+                Entry("account", stringResource(R.string.settings_account_title), stringResource(R.string.set_account_desc), R.drawable.ic_set_user_circle) { slots.account(it) },
                 Entry("about", stringResource(R.string.settings_about_title), stringResource(R.string.settings_about_subtitle), R.drawable.ic_set_info) { AboutScreen(onBack = it) },
+                Entry("sync", stringResource(R.string.settings_sync_title), stringResource(R.string.settings_sync_subtitle), R.drawable.ic_set_arrows_clockwise) { SyncScreen(onBack = it) },
             ),
         )
     }
@@ -194,7 +190,6 @@ private fun Embedded(content: @Composable () -> Unit) {
 @Composable
 private fun Accordions(entries: List<Entry>) {
     var open by remember { mutableStateOf<String?>(null) }
-    var window by remember { mutableStateOf<Entry?>(null) }
     val headers = remember { HashMap<String, FocusRequester>() }
     val first = LocalSettingsFirstFocus.current
     // The row to put the focus back on once a drop-down closes: after a tall one the other rows
@@ -231,15 +226,6 @@ private fun Accordions(entries: List<Entry>) {
               // Keyed: hiding the rows around a tall drop-down must not rebuild its row (the focus
               // on it would be lost and fall into the menu).
               if (tallOpen != null && e !== tallOpen) return@forEach
-              if (e.window) {
-                  SetActionRow(
-                      e.title, e.subtitle, icon = e.icon,
-                      modifier = Modifier
-                          .focusRequester(headers.getOrPut(e.key) { FocusRequester() })
-                          .then(if (e === entries.first() && first != null) Modifier.focusRequester(first) else Modifier),
-                  ) { open = null; window = e }
-                  return@forEach
-              }
               androidx.compose.runtime.key(e.key) {
                   val isOpen = open == e.key
                   val bring = remember { BringIntoViewRequester() }
@@ -268,13 +254,6 @@ private fun Accordions(entries: List<Entry>) {
               }
             }
             Spacer(Modifier.height(8.dp))
-        }
-    }
-
-    window?.let { e ->
-        val shut = { window = null; runCatching { headers[e.key]?.requestFocus() }; Unit }
-        SetDialog(e.title, onDismiss = shut, wide = true) {
-            CompositionLocalProvider(LocalSettingsEmbedded provides true) { e.body(shut) }
         }
     }
 }
