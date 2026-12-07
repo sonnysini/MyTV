@@ -113,6 +113,15 @@ class ManagerServer(
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    /** Settings › Appearance and Playback, row by row. */
+    private val prefs = ManagerPrefs(appContext, settings)
+
+    /** Providers, guide feeds and categories. */
+    private val more = ManagerSources(appContext, settings, sourceRepository, catalog, epg)
+
+    /** Add-ons, TMDB, parental, sync and about. */
+    private val extra = ManagerMore(appContext) { liveGroups().first }
+
     fun start() {
         if (running) return
         val host = lanAddress()
@@ -234,6 +243,81 @@ class ManagerServer(
             method == "GET" && path == "/" ->
                 output.write(PairingHttp.httpResponse("200 OK", "text/html", ManagerPage.page(token)))
 
+            method == "GET" && path == "/info" -> writeJson(output, InfoDto.serializer(), InfoDto(tvName(), BuildConfig.VERSION_NAME))
+
+            method == "GET" && path == "/font" -> writeFont(output, query["n"].orEmpty())
+
+            method == "GET" && path == "/prefs" -> writeJson(output, ManagerPrefs.Section.serializer(), prefs.section(query["s"].orEmpty()))
+
+            method == "GET" && path == "/prefs/options" -> writeJson(output, OptionsDto.serializer(), OptionsDto(prefs.options(query["id"].orEmpty())))
+
+            method == "POST" && path == "/prefs" -> {
+                val req = decode(ManagerPrefs.Req.serializer(), body) ?: return badRequest(output)
+                val section = prefs.apply(req) ?: return badRequest(output)
+                writeJson(output, ManagerPrefs.Section.serializer(), section)
+            }
+
+            method == "GET" && path == "/sources" -> writeJson(output, ManagerSources.SourcesDto.serializer(), more.sourcesDto())
+
+            method == "GET" && path == "/source" -> {
+                val detail = more.detail(query["id"]?.toLongOrNull() ?: 0L) ?: return badRequest(output)
+                writeJson(output, ManagerSources.SourceDetail.serializer(), detail)
+            }
+
+            method == "POST" && path == "/sources" -> {
+                val req = decode(ManagerSources.SourceAction.serializer(), body) ?: return badRequest(output)
+                if (!more.act(req)) return badRequest(output)
+                writeJson(output, ManagerSources.SourcesDto.serializer(), more.sourcesDto())
+            }
+
+            method == "GET" && path == "/guide" -> writeJson(output, ManagerSources.GuideDto.serializer(), more.guideDto())
+
+            method == "POST" && path == "/guide" -> {
+                val req = decode(ManagerSources.GuideAction.serializer(), body) ?: return badRequest(output)
+                if (!more.guideAct(req)) return badRequest(output)
+                writeJson(output, ManagerSources.GuideDto.serializer(), more.guideDto())
+            }
+
+            method == "GET" && path == "/categories" -> {
+                val dto = more.categoriesDto(query["kind"].orEmpty()) ?: return badRequest(output)
+                writeJson(output, ManagerSources.CategoriesDto.serializer(), dto)
+            }
+
+            method == "POST" && path == "/categories" -> {
+                val req = decode(ManagerSources.CategoryAction.serializer(), body) ?: return badRequest(output)
+                if (!more.categoriesAct(req)) return badRequest(output)
+                writeJson(output, ManagerSources.CategoriesDto.serializer(), more.categoriesDto(req.kind)!!)
+            }
+
+            method == "GET" && path == "/addons" -> writeJson(output, ManagerMore.AddonsDto.serializer(), extra.addonsDto())
+
+            method == "POST" && path == "/addons" -> {
+                val req = decode(ManagerMore.AddonAction.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.AddonsDto.serializer(), extra.addonsAct(req) ?: return badRequest(output))
+            }
+
+            method == "GET" && path == "/tmdb" -> writeJson(output, ManagerMore.TmdbDto.serializer(), extra.tmdbDto())
+
+            method == "POST" && path == "/tmdb" -> {
+                val req = decode(ManagerMore.TmdbReq.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.TmdbDto.serializer(), extra.tmdbSet(req))
+            }
+
+            // POST only, so the PIN never sits in a URL.
+            method == "POST" && path == "/parental" -> {
+                val req = decode(ManagerMore.ParentalReq.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.ParentalDto.serializer(), extra.parental(req) ?: return badRequest(output))
+            }
+
+            method == "GET" && path == "/sync" -> writeJson(output, ManagerMore.SyncDto.serializer(), extra.syncDto())
+
+            method == "POST" && path == "/sync" -> {
+                val req = decode(ManagerMore.SyncReq.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.SyncDto.serializer(), extra.syncAct(req) ?: return badRequest(output))
+            }
+
+            method == "POST" && path == "/update/check" -> writeJson(output, ManagerMore.UpdateDto.serializer(), extra.checkUpdate())
+
             method == "GET" && path == "/groups" -> writeJson(output, GroupsDto.serializer(), groupsDto())
 
             method == "GET" && path == "/group" -> writeJson(output, RowsDto.serializer(), groupRowsDto(query["key"].orEmpty()))
@@ -247,6 +331,12 @@ class ManagerServer(
             method == "POST" && path == "/group/switch" -> handleGroupSwitch(output, body)
 
             method == "POST" && path == "/group/merge" -> handleGroupMerge(output, body)
+
+            method == "POST" && path == "/group/rename" -> {
+                val req = decode(RenameReq.serializer(), body) ?: return badRequest(output)
+                settings.setGroupName(req.key, req.name)
+                writeOk(output)
+            }
 
             method == "POST" && path == "/row" -> handleRowPatch(output, body)
 
@@ -310,7 +400,7 @@ class ManagerServer(
         val (off, on) = all.partition { rules.isOff(it) }
         val merge = settings.mergeCategorySources.value
         val strip = settings.stripCategorySources.value
-        ChannelsViewModel.foldCategories(on, merge, strip, settings.categoryMerges.value, settings.liveGroupOrder.value) to
+        ChannelsViewModel.foldCategories(on, merge, strip, settings.categoryMerges.value, settings.liveGroupOrder.value, settings.groupNames.value) to
             ChannelsViewModel.foldCategories(off, merge, strip)
     }
 
@@ -334,7 +424,7 @@ class ManagerServer(
         val favourites = catalog.observeFavouriteChannels().first()
             .distinctBy { ChannelsViewModel.rowOrderKey(it) }.size
         GroupsDto(
-            groups = on.map { GroupDto(it.key, it.label, it.rawName, count(it), it.memberKeys.toList()) },
+            groups = on.map { GroupDto(it.key, it.label, it.rawName, count(it), it.memberKeys.toList(), it.customName != null) },
             off = off.map { GroupDto(it.key, it.label, it.rawName, 0, it.memberKeys.toList()) },
             merges = merges.map { (from, into) -> GroupMergeDto(from, labelOf(from), into, labelOf(into)) },
             favourites = favourites,
@@ -557,6 +647,32 @@ class ManagerServer(
         output.write(PairingHttp.httpResponse("200 OK", "application/json", json.encodeToString(RestoreDto.serializer(), dto)))
     }
 
+    /** The name the TV goes by in its own system settings ("Living room Fire TV"), else its model. */
+    private fun tvName(): String =
+        runCatching { android.provider.Settings.Global.getString(appContext.contentResolver, "device_name") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+            ?: android.os.Build.MODEL.orEmpty()
+
+    /**
+     * `GET /font?n=…` → one of the app's own fonts, so the page looks like MyTV without reaching for
+     * the internet (the TV may have none). Only the names in [FONTS]; anything else is a 404.
+     */
+    private fun writeFont(output: OutputStream, name: String) {
+        val id = FONTS[name]
+        if (id == null) {
+            output.write(PairingHttp.httpResponse("404 Not Found", "text/plain", "Not found."))
+            return
+        }
+        val bytes = appContext.resources.openRawResource(id).use { it.readBytes() }
+        val head = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: font/ttf\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Connection: close\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "X-Content-Type-Options: nosniff\r\n\r\n"
+        output.write(head.toByteArray(Charsets.US_ASCII) + bytes)
+    }
+
     private fun writeOk(output: OutputStream) {
         output.write(
             PairingHttp.httpResponse("200 OK", "application/json", json.encodeToString(OkDto.serializer(), OkDto())),
@@ -674,7 +790,8 @@ class ManagerServer(
      * Mirrors the on-device Add-source screen: save, then load live channels first.
      */
     private fun handleAddSource(output: OutputStream, body: String) {
-        val draft = runCatching { json.decodeFromString(SourceReq.serializer(), body) }.getOrNull()?.toDraftOrNull()
+        val req = runCatching { json.decodeFromString(SourceReq.serializer(), body) }.getOrNull()
+        val draft = req?.let { withExisting(it) }?.toDraftOrNull()
         if (draft == null) {
             writeJson(output, AddResultDto.serializer(), AddResultDto(ok = false, error = "Fill in the required fields for this provider type."))
             return
@@ -691,9 +808,22 @@ class ManagerServer(
         writeJson(output, AddResultDto.serializer(), result)
     }
 
+    /**
+     * Editing a provider from the phone: a blank password (or MAC) keeps the one stored on the TV,
+     * which never sends it to the browser. Adding a provider passes through unchanged.
+     */
+    private fun withExisting(req: SourceReq): SourceReq {
+        if (req.id == 0L) return req
+        val old = runBlocking { sourceRepository.byId(req.id) } ?: return req
+        return req.copy(
+            password = req.password?.takeIf { it.isNotBlank() } ?: old.password,
+            mac = req.mac?.takeIf { it.isNotBlank() } ?: old.macAddress,
+        )
+    }
+
     /** `POST /source/test {…}` → validate the provider details without saving (handshake / auth). */
     private fun handleTestSource(output: OutputStream, body: String) {
-        val draft = runCatching { json.decodeFromString(SourceReq.serializer(), body) }.getOrNull()?.toDraftOrNull()
+        val draft = runCatching { json.decodeFromString(SourceReq.serializer(), body) }.getOrNull()?.let { withExisting(it) }?.toDraftOrNull()
         if (draft == null) {
             writeJson(output, TestResultDto.serializer(), TestResultDto(ok = false, error = "Fill in the required fields for this provider type."))
             return
@@ -715,6 +845,17 @@ class ManagerServer(
             SourceKind.XTREAM -> if (username.isNullOrBlank() || password.isNullOrBlank()) return null
             SourceKind.STALKER -> if (mac.isNullOrBlank()) return null
             SourceKind.M3U -> Unit
+        }
+        val base = if (id != 0L) runBlocking { sourceRepository.byId(id) } else null
+        if (base != null) {
+            return base.copy(
+                name = name.trim().ifBlank { base.name },
+                kind = k,
+                url = url.trim(),
+                username = username?.takeIf { it.isNotBlank() },
+                password = password?.takeIf { it.isNotBlank() },
+                macAddress = mac?.takeIf { it.isNotBlank() },
+            )
         }
         return Source(
             name = name.trim().ifBlank { if (k == SourceKind.M3U) "Playlist" else "Provider" },
@@ -777,6 +918,14 @@ class ManagerServer(
         // category, which can be a few thousand on a big provider, and a /restore file every
         // switched-off category name.
         const val MAX_BODY_BYTES = 1024 * 1024
+
+        /** The fonts the page may ask for: the ones MyTV's settings use. */
+        val FONTS = mapOf(
+            "jakarta_regular" to R.font.plus_jakarta_sans_regular,
+            "jakarta_semibold" to R.font.plus_jakarta_sans_semibold,
+            "jakarta_bold" to R.font.plus_jakarta_sans_bold,
+            "oswald_bold" to R.font.oswald_bold,
+        )
     }
 }
 
@@ -785,6 +934,13 @@ class ManagerServer(
 // and unicode, and hand-rolled string concatenation is exactly where that goes wrong.
 
 @Serializable private data class OkDto(val ok: Boolean = true)
+
+@Serializable private data class InfoDto(val name: String, val version: String)
+
+@Serializable private data class OptionsDto(val options: List<String>)
+
+/** `name` blank gives the group back the provider's name. */
+@Serializable private data class RenameReq(val key: String, val name: String? = null)
 
 @Serializable private data class RestoreDto(
     val ok: Boolean,
@@ -833,6 +989,8 @@ class ManagerServer(
 )
 
 @Serializable private data class SourceReq(
+    /** Set when editing a provider; 0 adds a new one. */
+    val id: Long = 0,
     val kind: String = "xtream",
     val name: String = "",
     val url: String = "",
@@ -851,6 +1009,8 @@ class ManagerServer(
     val raw: String,
     val count: Int,
     val memberKeys: List<String>,
+    /** Renamed by hand on the phone page; [raw] keeps the provider's name. */
+    val renamed: Boolean = false,
 )
 
 @Serializable private data class GroupMergeDto(val from: String, val fromLabel: String, val into: String, val intoLabel: String)

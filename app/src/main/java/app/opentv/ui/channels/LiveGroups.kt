@@ -66,7 +66,7 @@ fun rememberLiveGroupEntries(
         fun all(prefix: String) = Marked(LiveGroupEntry(prefix + "all", allLabel, false, counts[LAST_GROUP_ALL]) { selectCategory(null) }) { cat, favs -> !favs && cat == null }
         fun group(prefix: String, g: ChannelsViewModel.CategoryGroup): Marked {
             val s = shown(g.rawName)
-            val entry = LiveGroupEntry(prefix + "cat-" + g.key, s.label, false, counts[g.key], s.badge) { selectCategory(g.key) }
+            val entry = LiveGroupEntry(prefix + "cat-" + g.key, g.customName ?: s.label, false, counts[g.key], s.badge) { selectCategory(g.key) }
             return Marked(entry) { cat, favs -> !favs && cat in g.memberKeys }
         }
         buildList {

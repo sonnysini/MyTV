@@ -81,7 +81,7 @@ object LiveMacros {
                 Entry("c:$country", country.takeIf { it.length == 2 }, CategoryMacro.countryName(country), g.ids, g.memberKeys, 0)
             } else {
                 val clean = label.replace(TAGS, " ").replace(SPACES, " ").trim().ifEmpty { label }
-                val (kicker, name) = CategoryMacro.kicker(clean)
+                val (kicker, name) = g.customName?.let { null to it } ?: CategoryMacro.kicker(clean)
                 Entry("m:" + g.key, kicker, name, g.ids, g.memberKeys, 0)
             }
         }
