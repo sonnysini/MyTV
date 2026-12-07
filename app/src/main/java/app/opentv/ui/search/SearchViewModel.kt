@@ -146,12 +146,14 @@ class SearchViewModel(app: Application) : AndroidViewModel(app) {
             .mapTo(HashSet()) { it.channelId to it.scheduledStartMillis }
         return hits
             .mapNotNull { p -> byGuide[p.epgChannelId]?.let { c -> c to p } }
-            // The same programme from two guides of one channel: once.
-            .distinctBy { (c, p) -> Triple(c.groupKey.ifEmpty { c.id.toString() }, p.startUtcMillis, p.title) }
+            // The same slot from two guides of one channel: once, even when the guides spell the
+            // title differently (two hits with one key crash the row).
+            .distinctBy { (c, p) -> c.groupKey.ifEmpty { c.id.toString() } to p.startUtcMillis }
             // On now first, then the soonest.
             .sortedWith(compareByDescending<Pair<Channel, Programme>> { (_, p) -> p.startUtcMillis <= now }.thenBy { (_, p) -> p.startUtcMillis })
             .take(MAX_PROGRAMMES)
             .map { (c, p) -> LiveHit.InGuide(c, p, (c.id to p.startUtcMillis) in booked) }
+            .distinctBy { it.key }
     }
 
     /** Today's and the coming week's games with a team (or the goal show) named like [q]. */
