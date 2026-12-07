@@ -119,6 +119,9 @@ class ManagerServer(
     /** Providers, guide feeds and categories. */
     private val more = ManagerSources(appContext, settings, sourceRepository, catalog, epg)
 
+    /** Add-ons, TMDB, parental, sync and about. */
+    private val extra = ManagerMore(appContext) { liveGroups().first }
+
     fun start() {
         if (running) return
         val host = lanAddress()
@@ -285,6 +288,35 @@ class ManagerServer(
                 if (!more.categoriesAct(req)) return badRequest(output)
                 writeJson(output, ManagerSources.CategoriesDto.serializer(), more.categoriesDto(req.kind)!!)
             }
+
+            method == "GET" && path == "/addons" -> writeJson(output, ManagerMore.AddonsDto.serializer(), extra.addonsDto())
+
+            method == "POST" && path == "/addons" -> {
+                val req = decode(ManagerMore.AddonAction.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.AddonsDto.serializer(), extra.addonsAct(req) ?: return badRequest(output))
+            }
+
+            method == "GET" && path == "/tmdb" -> writeJson(output, ManagerMore.TmdbDto.serializer(), extra.tmdbDto())
+
+            method == "POST" && path == "/tmdb" -> {
+                val req = decode(ManagerMore.TmdbReq.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.TmdbDto.serializer(), extra.tmdbSet(req))
+            }
+
+            // POST only, so the PIN never sits in a URL.
+            method == "POST" && path == "/parental" -> {
+                val req = decode(ManagerMore.ParentalReq.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.ParentalDto.serializer(), extra.parental(req) ?: return badRequest(output))
+            }
+
+            method == "GET" && path == "/sync" -> writeJson(output, ManagerMore.SyncDto.serializer(), extra.syncDto())
+
+            method == "POST" && path == "/sync" -> {
+                val req = decode(ManagerMore.SyncReq.serializer(), body) ?: return badRequest(output)
+                writeJson(output, ManagerMore.SyncDto.serializer(), extra.syncAct(req) ?: return badRequest(output))
+            }
+
+            method == "POST" && path == "/update/check" -> writeJson(output, ManagerMore.UpdateDto.serializer(), extra.checkUpdate())
 
             method == "GET" && path == "/groups" -> writeJson(output, GroupsDto.serializer(), groupsDto())
 

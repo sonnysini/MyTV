@@ -4,7 +4,7 @@
 
 - **The phone page looks like MyTV.** "Manage from your phone" now has MyTV's own look: the same
   teal, fonts, cards, pills and switches as the TV's settings, with the sections in a glass bar at
-  the bottom (Sources, Channels, Recordings, System — same order as the TV, opening on Channels).
+  the bottom (Sources, Channels, Appearance, Playback, Recordings, Parental, System — same order as the TV, opening on Channels).
   The top shows which TV you are connected to. Questions ("switch this group off?") and the "merge
   with…" list are MyTV windows instead of the browser's grey boxes, and channels without a logo
   show their initials. Fonts come from the TV itself, so it still works with no internet.
@@ -16,6 +16,12 @@
   switch off, remove, HLS/MPEG-TS), what to download, a catalogue refresh and the TV guide feeds
   (on/off, add your own, remove, download now). Channels gains Categories (live, films, series,
   with "Italian only" and "International sport").
+- **The rest of the TV's settings, from the phone.** Sources gains Add-ons (paste a Stremio
+  manifest, the TV checks it; the list shows name and host only, never the address with its debrid
+  key) and TMDB (set or remove your key; it is never sent back). A new Parental section, behind the
+  TV's own PIN (checked on every change, locked for a minute after five wrong tries): set, change or
+  remove the PIN, show hidden groups, hide or show each group. System gains NAS sync (sync now,
+  automatic on/off) and About (version and a check for updates; installing stays on the TV).
 - **Rename a group.** From the phone, a group can take your own name: the TV's lists show it, while
   the group stays in its tab with its badge. Empty gives the provider's name back. It goes in the
   settings backup.
