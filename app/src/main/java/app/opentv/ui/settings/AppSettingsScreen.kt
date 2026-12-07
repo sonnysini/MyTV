@@ -521,7 +521,7 @@ private fun TmdbKeySection(settings: AppSettings) {
  * both the stored language tag and the resource qualifier (values-<tag>), so adding a language is
  * just a new `values-xx/strings.xml` plus a line here.
  */
-private val OpenTvLanguages: List<Pair<String, String>> = listOf(
+internal val OpenTvLanguages: List<Pair<String, String>> = listOf(
     "en" to "English",
     "es" to "Español",
     "fr" to "Français",

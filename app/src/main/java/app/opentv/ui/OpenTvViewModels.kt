@@ -269,10 +269,17 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
         val rawName: String = label,
         /** Keys of the categories folded into this one (by source); just [key] when nothing folded. */
         val memberKeys: Set<String> = setOf(key),
+        /**
+         * The user's own name for the group (phone page), already in [label]. Lists show it instead
+         * of the one made from [rawName], which still decides the group's tab and badge.
+         */
+        val customName: String? = null,
     )
 
     /** The user's group merges and group order (set from the phone page). */
-    private val userLayout = combine(settings.categoryMerges, settings.liveGroupOrder) { merges, order -> merges to order }
+    private val userLayout = combine(settings.categoryMerges, settings.liveGroupOrder, settings.groupNames) { merges, order, names ->
+        Triple(merges, order, names)
+    }
 
     /**
      * What the list showed last time (see [LiveSnapshot]), when it is already in memory: the
@@ -303,7 +310,7 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
             // Scope the category rail to the chosen provider, so a second playlist's categories show
             // on their own (cardiodoc's "keep sources separate"); null folds across every provider.
             val scoped = if (sourceId == null) raw else raw.filter { it.sourceId == sourceId }
-            foldCategories(scoped, merge, strip, layout.first, layout.second)
+            foldCategories(scoped, merge, strip, layout.first, layout.second, layout.third)
         }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val categoryGroups: StateFlow<List<CategoryGroup>> =
@@ -913,7 +920,7 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
             userLayout,
         ) { raw, sourceId, merge, strip, layout ->
             val scoped = if (sourceId == null) raw else raw.filter { it.sourceId == sourceId }
-            foldCategories(scoped, merge, strip, layout.first, layout.second)
+            foldCategories(scoped, merge, strip, layout.first, layout.second, layout.third)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
@@ -998,6 +1005,7 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
             stripSources: Boolean,
             merges: Map<String, String> = emptyMap(),
             order: List<String> = emptyList(),
+            names: Map<String, String> = emptyMap(),
         ): List<CategoryGroup> {
             // Pass 1: codec folding, as before — one entry per normalised name.
             data class Folded(val key: String, val label: String, val rawName: String, val ids: MutableList<String>)
@@ -1052,7 +1060,13 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
                     memberKeys = target.memberKeys + joining.flatMap { it.memberKeys },
                 )
             }
-            return LiveLayout.ordered(merged, order) { it.memberKeys }
+            val ordered = LiveLayout.ordered(merged, order) { it.memberKeys }
+            if (names.isEmpty()) return ordered
+            // Pass 4: the user's own names. Any member's name counts, so it survives a refold.
+            return ordered.map { g ->
+                val name = names[g.key] ?: g.memberKeys.firstNotNullOfOrNull { names[it] }
+                if (name == null) g else g.copy(label = name, customName = name)
+            }
         }
 
         private const val GUIDE_LOOKAHEAD_MILLIS = 24 * 60 * 60 * 1000L  // a full day fits the grid

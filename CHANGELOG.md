@@ -8,6 +8,17 @@
   The top shows which TV you are connected to. Questions ("switch this group off?") and the "merge
   with…" list are MyTV windows instead of the browser's grey boxes, and channels without a logo
   show their initials. Fonts come from the TV itself, so it still works with no internet.
+- **Almost all of the TV's settings, from the phone.** New Appearance and Playback sections with
+  the same rows as the TV (described by the TV itself, in its language): style, theme, size, menu,
+  channel layout, previews, language; resume, frame rate, subtitles, sleep timer, quality, preferred
+  sources, fallbacks and their seconds, live offset, manual source, remembered picks, favourite
+  team, scan server. Sources now lists the providers (edit — a blank password keeps the TV's —,
+  switch off, remove, HLS/MPEG-TS), what to download, a catalogue refresh and the TV guide feeds
+  (on/off, add your own, remove, download now). Channels gains Categories (live, films, series,
+  with "Italian only" and "International sport").
+- **Rename a group.** From the phone, a group can take your own name: the TV's lists show it, while
+  the group stays in its tab with its badge. Empty gives the provider's name back. It goes in the
+  settings backup.
 - **"Connection closed" instead of silent errors.** When the TV closes the window (or it times
   out), the phone says so and tells you to scan the new QR code.
 

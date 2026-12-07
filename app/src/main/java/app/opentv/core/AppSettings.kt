@@ -1069,6 +1069,21 @@ class AppSettings private constructor(context: Context) {
         _categoryMerges.value = map
     }
 
+    /** Live groups renamed by hand (phone page): group key → the name to show. */
+    private val _groupNames = pref {
+        readJson(KEY_GROUP_NAMES) { addonJson.decodeFromString<Map<String, String>>(it) } ?: emptyMap()
+    }
+    val groupNames: StateFlow<Map<String, String>> = _groupNames.asStateFlow()
+
+    /** Name a live group; a blank [name] gives it back the provider's. */
+    fun setGroupName(key: String, name: String?) {
+        if (key.isBlank()) return
+        val clean = name?.trim().orEmpty()
+        val next = if (clean.isEmpty()) _groupNames.value - key else _groupNames.value + (key to clean)
+        prefs.edit().putString(KEY_GROUP_NAMES, addonJson.encodeToString(next)).apply()
+        _groupNames.value = next
+    }
+
     private fun <T> readJson(key: String, decode: (String) -> T): T? =
         runCatching { prefs.getString(key, null)?.let(decode) }.getOrNull()
 
@@ -1215,6 +1230,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_LIVE_GROUP_ORDER = "live_group_order"
         private const val KEY_LIVE_CHANNEL_ORDER = "live_channel_order"
         private const val KEY_CATEGORY_MERGES = "category_merges"
+        private const val KEY_GROUP_NAMES = "group_names"
         private const val KEY_LOGO_PACK_URL = "logo_pack_url"
         private const val KEY_SCAN_SERVER_URL = "scan_server_url"
         private const val KEY_FAVORITE_TEAM = "favorite_team"
@@ -1240,7 +1256,7 @@ class AppSettings private constructor(context: Context) {
             ).forEach { put(it, SettingsBackup.Kind.INT) }
             listOf(
                 KEY_THEME, KEY_APP_STYLE, KEY_CHANNEL_LAYOUT, KEY_PIN_HASH, KEY_LANGUAGE, KEY_PREFERRED_QUALITY,
-                KEY_LIVE_GROUP_ORDER, KEY_LIVE_CHANNEL_ORDER, KEY_CATEGORY_MERGES, KEY_LOGO_PACK_URL, KEY_SCAN_SERVER_URL, KEY_FAVORITE_TEAM, KEY_LOGO_SOURCE,
+                KEY_LIVE_GROUP_ORDER, KEY_LIVE_CHANNEL_ORDER, KEY_CATEGORY_MERGES, KEY_GROUP_NAMES, KEY_LOGO_PACK_URL, KEY_SCAN_SERVER_URL, KEY_FAVORITE_TEAM, KEY_LOGO_SOURCE,
                 KEY_CUSTOM_LOGOS, KEY_MANUAL_SOURCE_MODE, KEY_PREFERRED_SOURCES, KEY_PICKED_VARIANTS,
                 KEY_VOD_AUDIO_LANG, KEY_VOD_SUBTITLE_LANG, KEY_HOME_COUNTRY,
             ).forEach { put(it, SettingsBackup.Kind.STRING) }
