@@ -1967,19 +1967,46 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
  * listening on the user's network once they navigate away.
  */
 class WebManagerViewModel(app: Application) : AndroidViewModel(app) {
-    private val graph = ServiceLocator.get(app)
-    private val server = ManagerServer(
-        viewModelScope, graph.catalogRepository, graph.settings, graph.sourceRepository, graph.epgRepository, app,
-    )
+    private val server = shared(app)
 
     val state: StateFlow<ManagerServer.State> = server.state
 
-    fun start() = server.start()
+    fun start() = synchronized(Companion) {
+        pendingStop?.cancel()
+        pendingStop = null
+        server.start()   // already running (a redraw): same address and token, the phone stays connected
+    }
 
-    fun stop() = server.stop()
+    fun stop() = scheduleStop()
 
-    override fun onCleared() {
-        server.stop()
+    override fun onCleared() = scheduleStop()
+
+    companion object {
+        /**
+         * Changing the look from the phone (interface size, theme, style) redraws the TV's screen,
+         * which closes and reopens this window. Stopping the server there would cut off the very
+         * phone that made the change, so it is one per app, and only stops if the window has not
+         * come back within [STOP_GRACE_MILLIS].
+         */
+        private const val STOP_GRACE_MILLIS = 4_000L
+        private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        private var instance: ManagerServer? = null
+        private var pendingStop: kotlinx.coroutines.Job? = null
+
+        private fun shared(app: Application): ManagerServer = synchronized(this) {
+            instance ?: ServiceLocator.get(app).let { graph ->
+                ManagerServer(scope, graph.catalogRepository, graph.settings, graph.sourceRepository, graph.epgRepository, app)
+            }.also { instance = it }
+        }
+
+        private fun scheduleStop() = synchronized(this) {
+            pendingStop?.cancel()
+            pendingStop = scope.launch {
+                kotlinx.coroutines.delay(STOP_GRACE_MILLIS)
+                // Still here, so the window did not come back: close the socket.
+                instance?.stop()
+            }
+        }
     }
 }
 

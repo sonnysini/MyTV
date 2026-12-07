@@ -19,6 +19,9 @@
 - **Rename a group.** From the phone, a group can take your own name: the TV's lists show it, while
   the group stays in its tab with its badge. Empty gives the provider's name back. It goes in the
   settings backup.
+- **Changing the look from the phone keeps the phone connected.** Interface size, theme or style
+  redraw the TV's screen, which used to close and reopen the phone window with a new address; the
+  server now outlives the redraw (it only closes a few seconds after the window really goes).
 - **"Connection closed" instead of silent errors.** When the TV closes the window (or it times
   out), the phone says so and tells you to scan the new QR code.
 
