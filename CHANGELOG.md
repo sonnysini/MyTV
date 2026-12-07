@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.75.2 — 7 December 2026
+
+- **Search no longer crashes** when two TV guides list the same programme on the same channel at
+  the same time with slightly different titles (e.g. typing "Natale"): it now shows up once.
+
 ## 0.75.1 — 7 December 2026
 
 - **Phone in the settings menu.** "Manage from your phone" is now an entry of its own in the
