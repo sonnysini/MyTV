@@ -126,6 +126,8 @@ object ManagerPage {
           .dragging { background:var(--foc) !important; box-shadow:0 8px 22px rgba(0,0,0,.55), 0 0 0 1.5px var(--p) inset; position:relative; z-index:4; }
           .logo { width:42px; height:42px; border-radius:8px; background:#000; object-fit:contain; flex:none; }
           .logo.ini { display:flex; align-items:center; justify-content:center; font:700 15px Oswald,sans-serif; color:var(--onv); background:var(--subs); }
+          .d.one { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; letter-spacing:.3px; }
+          .hidtag { color:var(--err); margin-right:8px; }
           .q { display:inline-block; font-size:10.5px; font-weight:700; padding:1px 6px; margin:3px 4px 0 0; border-radius:6px;
                background:var(--subs); border:1px solid var(--edge); color:var(--onv); }
           .badge { display:inline-block; font-size:11px; font-weight:700; border-radius:8px; padding:2px 7px; color:var(--onp); background:var(--p); }
@@ -265,7 +267,7 @@ object ManagerPage {
 
               <div class="grp">Groups</div>
               <p class="hint" id="catHint">In the TV's order. Hold the dots and drag to move a group; tap one to open it.</p>
-              <div id="catList"></div>
+              <div id="catList"><div class="empty">Loading…</div></div>
               <div id="catEmpty" class="empty" hidden></div>
               <details class="acc" id="offCard" hidden>
                 <summary><i class="ic" data-i="r_power"></i><div class="tx"><div class="t" id="offHead">Switched-off groups</div><div class="d">Their channels are not on the TV</div></div><i class="car" data-i="r_caret-down"></i></summary>
@@ -967,12 +969,12 @@ object ManagerPage {
             var mid = document.createElement('div'); mid.className = 'tx';
             var name = document.createElement('div'); name.className = 't'; name.textContent = c.name; name.style.cursor = 'text';
             name.onclick = function(e){ e.stopPropagation(); startRename(name, c); };
-            var sub = document.createElement('div'); sub.className = 'd';
-            (c.qualities || []).forEach(function(q){
-              var b = document.createElement('span'); b.className = 'q'; b.textContent = q; sub.appendChild(b);
-            });
-            if (c.hidden) { var h = document.createElement('span'); h.className = 'q'; h.style.color = 'var(--err)'; h.textContent = t('Hidden'); sub.appendChild(h); }
-            if (!sub.childNodes.length && c.renamed) sub.textContent = c.original;
+            // One line under the name: "Hidden" first if it is, then the qualities (they can be many).
+            var sub = document.createElement('div'); sub.className = 'd one';
+            if (c.hidden) { var h = document.createElement('span'); h.className = 'hidtag'; h.textContent = t('Hidden'); sub.appendChild(h); }
+            var quals = (c.qualities || []).join(' · ');
+            if (quals) sub.appendChild(document.createTextNode(quals));
+            else if (!c.hidden && c.renamed) sub.textContent = c.original;
             mid.appendChild(name);
             if (sub.childNodes.length) mid.appendChild(sub);
             row.appendChild(mid);
