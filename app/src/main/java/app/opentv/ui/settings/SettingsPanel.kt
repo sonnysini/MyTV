@@ -166,9 +166,9 @@ private fun SectionBody(section: SettingsSection, slots: SettingsSlots, onBackTo
         )
         SettingsSection.SYSTEM -> Accordions(
             listOf(
-                Entry("sync", stringResource(R.string.settings_sync_title), stringResource(R.string.settings_sync_subtitle), R.drawable.ic_set_arrows_clockwise) { SyncScreen(onBack = it) },
-                Entry("about", stringResource(R.string.settings_about_title), stringResource(R.string.settings_about_subtitle), R.drawable.ic_set_info) { AboutScreen(onBack = it) },
                 Entry("account", stringResource(R.string.settings_account_title), stringResource(R.string.set_account_desc), R.drawable.ic_set_user_circle) { slots.account(it) },
+                Entry("about", stringResource(R.string.settings_about_title), stringResource(R.string.settings_about_subtitle), R.drawable.ic_set_info) { AboutScreen(onBack = it) },
+                Entry("sync", stringResource(R.string.settings_sync_title), stringResource(R.string.settings_sync_subtitle), R.drawable.ic_set_arrows_clockwise) { SyncScreen(onBack = it) },
             ),
         )
     }

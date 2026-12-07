@@ -908,8 +908,10 @@
     <string name="set_rail_parental">Parental</string>
     <string name="set_rail_phone">Telefono</string>
     <string name="set_phone_title">Gestisci da telefono</string>
-    <string name="set_phone_desc">Organizza canali e impostazioni da un browser, con tastiera e mouse</string>
-    <string name="set_phone_live">Attivo finché resti su questa pagina</string>
+    <string name="set_phone_desc">Da telefono o PC, sulla stessa rete wifi</string>
+    <string name="set_phone_body">Inquadra il QR col telefono: finché resti su questa pagina puoi gestire tutte le impostazioni da lì, le modifiche arrivano subito sulla tua TV!</string>
+    <string name="set_phone_link">Oppure apri:</string>
+    <string name="set_phone_private">Collegamento privato: funziona solo sulla rete di casa tua.</string>
     <string name="set_sources_desc">Da dove arrivano canali, film e guida</string>
     <string name="set_channels_desc">Cosa vedi nella TV in diretta e come è organizzato</string>
     <string name="set_system_desc">Sincronizzazione, versione e aggiornamenti</string>

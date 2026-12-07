@@ -4,8 +4,9 @@
 
 - **Phone in the settings menu.** "Manage from your phone" is now an entry of its own in the
   settings menu (Phone, first of the bottom group): the QR code and address are right on the page,
-  no window to open or close. The phone's page works while you stay on it.
-- **Account moved into System**, as a drop-down next to Sync and About: the bottom of the menu is
+  no window to open or close, with a short text (the phone's page works while you stay on it; the
+  link is private and only works on your home network).
+- **Account moved into System**, as its first drop-down (then About, then Sync): the bottom of the menu is
   now Phone, Parental, System.
 - **Settings at full light.** The page on the right is no longer dimmed while you move through the
   menu.

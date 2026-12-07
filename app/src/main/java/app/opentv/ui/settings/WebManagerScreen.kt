@@ -19,6 +19,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -121,24 +124,22 @@ private fun Listening(session: ManagerServer.Session) {
         }
 
         Column {
-            Text(stringResource(R.string.webmanager_desc), fontSize = 18.sp, lineHeight = 25.sp, color = SetOn)
+            Text(stringResource(R.string.set_phone_body), fontSize = 18.sp, lineHeight = 25.sp, color = SetOn)
             Spacer(Modifier.height(20.dp))
-            Text(stringResource(R.string.webmanager_open_browser), fontSize = 15.sp, color = SetDim)
+            Text(stringResource(R.string.set_phone_link), fontSize = 15.sp, color = SetDim)
             Spacer(Modifier.height(4.dp))
             // The FULL url, token and all — this is the address that actually works when typed. The
             // bare host:port would 404, because every route on the server requires the token.
             Text(session.url, fontSize = 25.sp, color = SetOn, maxLines = 1)
-            Spacer(Modifier.height(18.dp))
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
-                Text(stringResource(R.string.set_phone_live), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ic_set_lock_simple),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(stringResource(R.string.set_phone_private), fontSize = 15.sp, color = SetDim)
             }
         }
     }
