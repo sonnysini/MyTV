@@ -234,6 +234,10 @@ class ManagerServer(
             method == "GET" && path == "/" ->
                 output.write(PairingHttp.httpResponse("200 OK", "text/html", ManagerPage.page(token)))
 
+            method == "GET" && path == "/info" -> writeJson(output, InfoDto.serializer(), InfoDto(tvName(), BuildConfig.VERSION_NAME))
+
+            method == "GET" && path == "/font" -> writeFont(output, query["n"].orEmpty())
+
             method == "GET" && path == "/groups" -> writeJson(output, GroupsDto.serializer(), groupsDto())
 
             method == "GET" && path == "/group" -> writeJson(output, RowsDto.serializer(), groupRowsDto(query["key"].orEmpty()))
@@ -557,6 +561,32 @@ class ManagerServer(
         output.write(PairingHttp.httpResponse("200 OK", "application/json", json.encodeToString(RestoreDto.serializer(), dto)))
     }
 
+    /** The name the TV goes by in its own system settings ("Living room Fire TV"), else its model. */
+    private fun tvName(): String =
+        runCatching { android.provider.Settings.Global.getString(appContext.contentResolver, "device_name") }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+            ?: android.os.Build.MODEL.orEmpty()
+
+    /**
+     * `GET /font?n=…` → one of the app's own fonts, so the page looks like MyTV without reaching for
+     * the internet (the TV may have none). Only the names in [FONTS]; anything else is a 404.
+     */
+    private fun writeFont(output: OutputStream, name: String) {
+        val id = FONTS[name]
+        if (id == null) {
+            output.write(PairingHttp.httpResponse("404 Not Found", "text/plain", "Not found."))
+            return
+        }
+        val bytes = appContext.resources.openRawResource(id).use { it.readBytes() }
+        val head = "HTTP/1.1 200 OK\r\n" +
+            "Content-Type: font/ttf\r\n" +
+            "Content-Length: ${bytes.size}\r\n" +
+            "Connection: close\r\n" +
+            "Cache-Control: no-store\r\n" +
+            "X-Content-Type-Options: nosniff\r\n\r\n"
+        output.write(head.toByteArray(Charsets.US_ASCII) + bytes)
+    }
+
     private fun writeOk(output: OutputStream) {
         output.write(
             PairingHttp.httpResponse("200 OK", "application/json", json.encodeToString(OkDto.serializer(), OkDto())),
@@ -777,6 +807,14 @@ class ManagerServer(
         // category, which can be a few thousand on a big provider, and a /restore file every
         // switched-off category name.
         const val MAX_BODY_BYTES = 1024 * 1024
+
+        /** The fonts the page may ask for: the ones MyTV's settings use. */
+        val FONTS = mapOf(
+            "jakarta_regular" to R.font.plus_jakarta_sans_regular,
+            "jakarta_semibold" to R.font.plus_jakarta_sans_semibold,
+            "jakarta_bold" to R.font.plus_jakarta_sans_bold,
+            "oswald_bold" to R.font.oswald_bold,
+        )
     }
 }
 
@@ -785,6 +823,8 @@ class ManagerServer(
 // and unicode, and hand-rolled string concatenation is exactly where that goes wrong.
 
 @Serializable private data class OkDto(val ok: Boolean = true)
+
+@Serializable private data class InfoDto(val name: String, val version: String)
 
 @Serializable private data class RestoreDto(
     val ok: Boolean,

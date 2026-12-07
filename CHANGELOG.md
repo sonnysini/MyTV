@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.75.0 — 7 December 2026
+
+- **The phone page looks like MyTV.** "Manage from your phone" now has MyTV's own look: the same
+  teal, fonts, cards, pills and switches as the TV's settings, with the sections in a glass bar at
+  the bottom (Sources, Channels, Recordings, System — same order as the TV, opening on Channels).
+  The top shows which TV you are connected to. Questions ("switch this group off?") and the "merge
+  with…" list are MyTV windows instead of the browser's grey boxes, and channels without a logo
+  show their initials. Fonts come from the TV itself, so it still works with no internet.
+- **"Connection closed" instead of silent errors.** When the TV closes the window (or it times
+  out), the phone says so and tells you to scan the new QR code.
+
 ## 0.74.1 — 6 December 2026
 
 - **Another TV starts from the living room's feed.** Behind the home relay, when the living room is
