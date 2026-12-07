@@ -956,6 +956,10 @@
     <string name="settings_menu_style_note">Bar: icons when closed; LEFT opens it with the names and pushes the page aside. Full screen: no menu at rest, the page takes the whole width; LEFT from the page\'s edge brings it in. Compact only: icons only, it never opens.</string>
     <!-- Settings page: rail beside drop-downs (0.62.0) -->
     <string name="set_rail_parental">Parental</string>
+    <string name="set_rail_phone">Phone</string>
+    <string name="set_phone_title">Manage from your phone</string>
+    <string name="set_phone_desc">Organise channels and settings in a browser, with keyboard and mouse</string>
+    <string name="set_phone_live">On while you stay on this page</string>
     <string name="set_sources_desc">Where channels, movies and the guide come from</string>
     <string name="set_channels_desc">What you see in live TV and how it is organised</string>
     <string name="set_system_desc">Sync, version and updates</string>

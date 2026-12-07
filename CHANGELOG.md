@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.75.1 — 7 December 2026
+
+- **Phone in the settings menu.** "Manage from your phone" is now an entry of its own in the
+  settings menu (Phone, first of the bottom group): the QR code and address are right on the page,
+  no window to open or close. The phone's page works while you stay on it.
+- **Account moved into System**, as a drop-down next to Sync and About: the bottom of the menu is
+  now Phone, Parental, System.
+- **Settings at full light.** The page on the right is no longer dimmed while you move through the
+  menu.
+
 ## 0.75.0 — 7 December 2026
 
 - **The phone page looks like MyTV.** "Manage from your phone" now has MyTV's own look: the same
