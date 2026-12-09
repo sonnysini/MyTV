@@ -294,8 +294,8 @@ class FootballRepository(
      */
     suspend fun channelsFor(matches: List<Match>): Map<Long, List<MatchChannel>> = withContext(Dispatchers.IO) {
         val stamp = runCatching { channelDao.guideStamp() }.getOrElse { "" }
-        // "#7": entries from before the Champions games on Prime Video are looked up again.
-        fun key(m: Match) = "${m.id}@${m.kickoffUtcMillis}#7"
+        // "#8": entries from before the whole Champions Prime Video section are looked up again.
+        fun key(m: Match) = "${m.id}@${m.kickoffUtcMillis}#8"
         val kept = lock.withLock { disk().let { if (it.stamp == stamp) it.channels else emptyMap() } }
         // A cup's goal show is on the guide like a game, under its own title.
         val missing = matches.filter { key(it) !in kept && (!it.goals || it.league != SERIE_A) }
@@ -308,7 +308,7 @@ class FootballRepository(
             val named = namedAny(missing.filter { !it.goals }.flatMap { listOf(keyword(it.home.name), keyword(it.away.name)) })
             // Prime Video's Champions game: no guide names it on the Prime channels.
             val prime = if (missing.none { it.league == CHAMPIONS && !it.goals }) emptyList()
-            else namedAny(listOf("prime", "amazon", "champions"))
+            else namedAny(listOf("prime", "amazon", "champions")) + primeSection()
             val allIds = guide.values.flatten().distinct()
             val guided = if (allIds.isEmpty()) emptyList()
             else runCatching { channelDao.withGuideIds(allIds) }.getOrElse { emptyList() }
@@ -386,6 +386,17 @@ class FootballRepository(
             .getOrElse { Log.w(TAG, "channels", it); emptyList() }
     }
 
+    /** Every live channel in the provider's "Champions Prime Video" categories (DVS, Kali, Quality...). */
+    private suspend fun primeSection(): List<Channel> {
+        val sql = "SELECT ch.* FROM channels ch JOIN categories cat ON cat.sourceId = ch.sourceId AND " +
+            "cat.id = ch.categoryId AND cat.kind = 'LIVE' WHERE ch.hidden = 0 AND cat.name LIKE ?"
+        return runCatching { channelDao.query(SimpleSQLiteQuery(sql, arrayOf("%champions prime video%"))) }
+            .getOrElse { Log.w(TAG, "prime section", it); emptyList() }
+            .also { section -> primeSectionIds = section.mapTo(HashSet()) { it.id } }
+    }
+
+    @Volatile private var primeSectionIds: Set<Long> = emptySet()
+
     private fun lookUp(
         match: Match,
         guideIds: Set<String>,
@@ -421,13 +432,15 @@ class FootballRepository(
             .mapNotNull { (_, variants) -> logical(variants) }
             // The channel with the most feeds first: more ways to get a picture if one is down.
             .sortedWith(compareByDescending<MatchChannel> { it.variants }.thenBy { it.name })
-        // A Champions game no guide finds on Sky is Prime Video's: the provider's "Champions <team>"
-        // first, then its Prime channels. The scan drops the ones with no picture.
-        val prime = if (match.league != CHAMPIONS || match.goals || guided.isNotEmpty()) emptyList()
+        // A Champions game: always the provider's "Champions <team>" first, then its whole Prime
+        // Video section, even if a guide channel has it too (09/12 Dortmund-Inter: RSI La 2 hid
+        // every Prime feed). The scan drops the ones with no picture.
+        val section = primeSectionIds
+        val prime = if (match.league != CHAMPIONS || match.goals) emptyList()
         else primeAll
             .distinctBy { it.id }
             .filter { c -> c.isLive() && "--" !in c.name && "==" !in c.name }
-            .mapNotNull { c -> primeRank(c.name, a, b)?.let { it to c } }
+            .mapNotNull { c -> primeRank(c.name, a, b, c.id in section)?.let { it to c } }
             .groupBy({ it.first to it.second.groupKey.ifEmpty { "#${it.second.id}" } }, { it.second })
             .toSortedMap(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second })
             .values.mapNotNull { logical(it) }
@@ -439,12 +452,14 @@ class FootballRepository(
      * game's team), 1 the Prime channels ("Amazon Prime Video FHD", "PRIMEVIDEO_BLUESPORT 1",
      * "IT| AMAZON PRIME 1 (only events)"); null for the rest ("Prime Video 4": other events).
      */
-    private fun primeRank(name: String, a: String, b: String): Int? {
+    private fun primeRank(name: String, a: String, b: String, inSection: Boolean): Int? {
         val n = fold(name).lowercase()
         val team = Regex("^champions (${Regex.escape(a)}|${Regex.escape(b)})\\b")
         return when {
             team.containsMatchIn(n) -> 0
+            n.startsWith("champions ") -> null // another team's game
             PRIME_FEED.containsMatchIn(n) -> 1
+            inSection -> 2 // Prime Video 2-8, Amazon Prime 2-20, Alta Definizione...
             else -> null
         }
     }

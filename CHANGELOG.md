@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.75.3 — 9 December 2026
+
+- **Champions on Prime Video: every channel of the section.** A Champions game now looks at
+  "Champions <team>" first and then the whole "Champions Prime Video" section (Prime Video 1-8,
+  Amazon Prime 1-20, Alta Definizione...), even when a guide channel (e.g. RSI La 2) has the game
+  too. Before, one guide channel was enough to skip Prime entirely.
+
 ## 0.75.2 — 7 December 2026
 
 - **Search no longer crashes** when two TV guides list the same programme on the same channel at
