@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.75.5 — 9 December 2026
+
+- **Champions: the whole "Champions Prime Video" section, in number order** (Prime Video 1, 2 ...
+  10), no picks, every feed checked, 3 minutes at most. Serie A, Europa and Conference are back as
+  before 0.75.4: 30 feeds, a minute at most.
+
 ## 0.75.4 — 9 December 2026
 
 - **Every feed is checked**, not the first 30 (the cap left out Prime Video 2-8 and Amazon Prime
