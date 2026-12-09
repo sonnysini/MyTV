@@ -442,7 +442,7 @@ class FootballRepository(
             .filter { c -> c.isLive() && "--" !in c.name && "==" !in c.name }
             .mapNotNull { c -> primeRank(c.name, a, b, c.id in section)?.let { it to c } }
             .groupBy({ it.first to it.second.groupKey.ifEmpty { "#${it.second.id}" } }, { it.second })
-            .toSortedMap(compareBy<Pair<Int, String>> { it.first }.thenBy { it.second })
+            .toSortedMap(compareBy<Pair<Int, String>> { it.first }.thenBy { natural(it.second) }.thenBy { it.second })
             .values.mapNotNull { logical(it) }
         return (listOfNotNull(home, away) + guided + prime).distinctBy { it.channel.groupKey.ifEmpty { "#${it.channel.id}" } }
     }
@@ -452,6 +452,9 @@ class FootballRepository(
      * game's team), 1 the Prime channels ("Amazon Prime Video FHD", "PRIMEVIDEO_BLUESPORT 1",
      * "IT| AMAZON PRIME 1 (only events)"); null for the rest ("Prime Video 4": other events).
      */
+    /** "amazonprime2onlyevents" before "amazonprime10onlyevents": numbers compared as numbers. */
+    private fun natural(key: String) = DIGITS.replace(key) { it.value.padStart(6, '0') }
+
     private fun primeRank(name: String, a: String, b: String, inSection: Boolean): Int? {
         val n = fold(name).lowercase()
         val team = Regex("^champions (${Regex.escape(a)}|${Regex.escape(b)})\\b")
@@ -812,6 +815,7 @@ class FootballRepository(
 
         const val SERIE_A = 55
         const val CHAMPIONS = 42
+        private val DIGITS = Regex("\\d+")
         const val EUROPA = 73
         const val CONFERENCE = 10216
         /** The competitions shown, in the order rows starting together come in. */

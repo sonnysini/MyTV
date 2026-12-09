@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.75.4 — 9 December 2026
+
+- **Every feed is checked**, not the first 30 (the cap left out Prime Video 2-8 and Amazon Prime
+  2-9 on Dortmund-Inter), for Serie A and cups alike; numbered channels go in number order (2
+  before 10).
+
 ## 0.75.3 — 9 December 2026
 
 - **Champions on Prime Video: every channel of the section.** A Champions game now looks at

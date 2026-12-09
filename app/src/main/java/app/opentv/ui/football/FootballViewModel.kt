@@ -747,7 +747,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
 
         private const val TAG = "AutoScan"
         /** About 1 s a feed: a minute of waiting at most. */
-        private const val MAX_FEEDS = 30
+        private const val MAX_FEEDS = 150 // a safety net only: every feed found is checked
         private const val SCAN_BUDGET_MILLIS = 60_000L
         /** "Found": the best feed lit up, then its picture grown to the whole screen, before it opens. */
         private const val FOUND_MILLIS = 2_100L
