@@ -356,7 +356,8 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
                 while (true) {
                     val f = focus
                     if (f != null) {
-                        val overBudget = System.currentTimeMillis() - focusStarted > SCAN_BUDGET_MILLIS
+                        val budget = if (f.match.league == FootballRepository.CHAMPIONS) CHAMPIONS_BUDGET_MILLIS else SCAN_BUDGET_MILLIS
+                        val overBudget = System.currentTimeMillis() - focusStarted > budget
                         val next = if (overBudget) null else toLook(f).firstOrNull { store.fresh(f.match.id, it.id) == null }
                         if (next == null) {
                             finishFocus(f)
@@ -642,7 +643,9 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
                 // Another country's copy under the same name ("LA: DAZN 1"): not the Italian feed.
                 .filterNot { FOREIGN_PREFIX.containsMatchIn(it.name) }
         }
-        val out = per.flatMap { it.second }.distinctBy { it.id }.take(MAX_FEEDS)
+        val out = per.flatMap { it.second }.distinctBy { it.id }
+            // Champions: the whole Prime Video section, every feed (3 min at most); the rest 30.
+            .let { if (item.match.league == FootballRepository.CHAMPIONS) it else it.take(MAX_FEEDS) }
         val spare = per.filter { it.first.spare }.flatMap { p -> p.second.map { it.id } }.toSet()
         // The home team's channel comes first in [Item.channels] when there's a spare.
         val home = if (spare.isEmpty()) emptySet()
@@ -749,6 +752,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
         /** About 1 s a feed: a minute of waiting at most. */
         private const val MAX_FEEDS = 30
         private const val SCAN_BUDGET_MILLIS = 60_000L
+        private const val CHAMPIONS_BUDGET_MILLIS = 180_000L
         /** "Found": the best feed lit up, then its picture grown to the whole screen, before it opens. */
         private const val FOUND_MILLIS = 2_100L
         /** Matches looked at by themselves from this long before kick-off, as the scan server does: earlier the feeds aren't up yet. */

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.75.6 — 10 December 2026
+
+- **Champions on Sky: no Prime Video section.** When the guide has the game on a Sky channel it
+  can't be on Prime too, so the Prime channels aren't checked.
+
+## 0.75.5 — 9 December 2026
+
+- **Champions: the whole "Champions Prime Video" section, in number order** (Prime Video 1, 2 ...
+  10), no picks, every feed checked, 3 minutes at most. Serie A, Europa and Conference are back as
+  before 0.75.4: 30 feeds, a minute at most.
+
+## 0.75.4 — 9 December 2026
+
+- **Every feed is checked**, not the first 30 (the cap left out Prime Video 2-8 and Amazon Prime
+  2-9 on Dortmund-Inter), for Serie A and cups alike; numbered channels go in number order (2
+  before 10).
+
+## 0.75.3 — 9 December 2026
+
+- **Champions on Prime Video: every channel of the section.** A Champions game now looks at
+  "Champions <team>" first and then the whole "Champions Prime Video" section (Prime Video 1-8,
+  Amazon Prime 1-20, Alta Definizione...), even when a guide channel (e.g. RSI La 2) has the game
+  too. Before, one guide channel was enough to skip Prime entirely.
+
 ## 0.75.2 — 7 December 2026
 
 - **Search no longer crashes** when two TV guides list the same programme on the same channel at
