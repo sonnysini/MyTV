@@ -430,8 +430,10 @@ class FootballRepository(
             // The channel with the most feeds first: more ways to get a picture if one is down.
             .sortedWith(compareByDescending<MatchChannel> { it.variants }.thenBy { it.name })
         // A Champions game: the provider's whole "Champions Prime Video" section, in number order
-        // (Sonny 09/12: FotMob doesn't say it's on Prime; less is more, no picks).
-        val prime = if (match.league != CHAMPIONS || match.goals) emptyList()
+        // (Sonny 09/12: FotMob doesn't say it's on Prime; less is more, no picks), unless a guide has it on Sky.
+        // On Sky it can't be on Prime too (this season's Champions rights, Sonny 10/12).
+        val onSky = guided.any { it.channel.groupKey.startsWith("sky") }
+        val prime = if (match.league != CHAMPIONS || match.goals || onSky) emptyList()
         else primeAll
             .distinctBy { it.id }
             .filter { c -> c.isLive() && "--" !in c.name && "==" !in c.name }

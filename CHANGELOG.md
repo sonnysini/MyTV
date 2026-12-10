@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.75.6 — 10 December 2026
+
+- **Champions on Sky: no Prime Video section.** When the guide has the game on a Sky channel it
+  can't be on Prime too, so the Prime channels aren't checked.
+
 ## 0.75.5 — 9 December 2026
 
 - **Champions: the whole "Champions Prime Video" section, in number order** (Prime Video 1, 2 ...
