@@ -118,6 +118,20 @@ class AppSettings private constructor(context: Context) {
     }
 
     /**
+     * The football data server: `https://host/?key=…` (the key is sent as `X-Api-Key`, never in
+     * the address). Fixtures, scores, live minutes and crests come from it. Blank = none: the
+     * football home is empty. See [app.opentv.data.repo.FootballRepository].
+     */
+    private val _footballDataUrl = pref { prefs.getString(KEY_FOOTBALL_DATA_URL, "").orEmpty() }
+    val footballDataUrl: StateFlow<String> = _footballDataUrl.asStateFlow()
+
+    fun setFootballDataUrl(url: String) {
+        val clean = url.trim()
+        prefs.edit().putString(KEY_FOOTBALL_DATA_URL, clean).apply()
+        _footballDataUrl.value = clean
+    }
+
+    /**
      * The team the football calendar's first tab follows (FotMob id and name), null until picked.
      * Stored as "id|name".
      */
@@ -1233,6 +1247,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_GROUP_NAMES = "group_names"
         private const val KEY_LOGO_PACK_URL = "logo_pack_url"
         private const val KEY_SCAN_SERVER_URL = "scan_server_url"
+        private const val KEY_FOOTBALL_DATA_URL = "football_data_url"
         private const val KEY_FAVORITE_TEAM = "favorite_team"
         private const val KEY_LOGO_PACK = "logo_pack"
         private const val KEY_CUSTOM_LOGOS = "custom_logos"
@@ -1256,7 +1271,7 @@ class AppSettings private constructor(context: Context) {
             ).forEach { put(it, SettingsBackup.Kind.INT) }
             listOf(
                 KEY_THEME, KEY_APP_STYLE, KEY_CHANNEL_LAYOUT, KEY_PIN_HASH, KEY_LANGUAGE, KEY_PREFERRED_QUALITY,
-                KEY_LIVE_GROUP_ORDER, KEY_LIVE_CHANNEL_ORDER, KEY_CATEGORY_MERGES, KEY_GROUP_NAMES, KEY_LOGO_PACK_URL, KEY_SCAN_SERVER_URL, KEY_FAVORITE_TEAM, KEY_LOGO_SOURCE,
+                KEY_LIVE_GROUP_ORDER, KEY_LIVE_CHANNEL_ORDER, KEY_CATEGORY_MERGES, KEY_GROUP_NAMES, KEY_LOGO_PACK_URL, KEY_SCAN_SERVER_URL, KEY_FOOTBALL_DATA_URL, KEY_FAVORITE_TEAM, KEY_LOGO_SOURCE,
                 KEY_CUSTOM_LOGOS, KEY_MANUAL_SOURCE_MODE, KEY_PREFERRED_SOURCES, KEY_PICKED_VARIANTS,
                 KEY_VOD_AUDIO_LANG, KEY_VOD_SUBTITLE_LANG, KEY_HOME_COUNTRY,
             ).forEach { put(it, SettingsBackup.Kind.STRING) }
@@ -1305,7 +1320,7 @@ class AppSettings private constructor(context: Context) {
  */
 enum class ManualSourceMode { STAY, STUTTER_ONLY, AUTO }
 
-/** The football calendar's own team: FotMob's id (its crest, its games) and name. */
+/** The football calendar's own team: its id (ESPN's: its crest, its games) and name. */
 data class FavoriteTeam(val id: Long, val name: String)
 
 internal fun parseFavoriteTeam(raw: String): FavoriteTeam? {

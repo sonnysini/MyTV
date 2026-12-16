@@ -410,6 +410,8 @@ fun PlaybackSettingsScreen(onBack: () -> Unit) {
 
         // Last: on Fire TV a text field opens the keyboard as soon as it takes focus.
         Spacer(Modifier.height(16.dp))
+        FootballDataRow(settings)
+        Spacer(Modifier.height(16.dp))
         ScanServerRow(settings)
     }
 }
@@ -980,6 +982,8 @@ internal fun PlaybackRows() {
         }
         FavoriteTeamRow(settings)
         // Last: on Fire TV a text field opens the keyboard as soon as it takes focus.
+        Spacer(Modifier.height(8.dp))
+        FootballDataRow(settings)
         Spacer(Modifier.height(8.dp))
         ScanServerRow(settings)
     }

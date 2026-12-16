@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.76.0 — 16 December 2026
+
+- **Football from a data server of your own.** FotMob now answers apps with a captcha, so
+  fixtures, scores, live minutes and crests come from a football data server set in Settings ›
+  Playback › Football data server (or from the phone's manager page): its address with the key,
+  `https://…/?key=…`. The key travels in a header, never in the address. Without a server the
+  Football page is empty.
+- **The Football page opens at once.** It shows what's on disk the moment it opens and brings it
+  up to date in the background; the season is read ahead when the app starts, in a handful of
+  requests instead of one per day.
+- Crests are ESPN's. A team picked for the calendar before this version is found again by name.
+
 ## 0.75.6 — 10 December 2026
 
 - **Champions on Sky: no Prime Video section.** When the guide has the game on a Sky channel it

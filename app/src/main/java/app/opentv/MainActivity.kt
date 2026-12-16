@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
 
         /**
          * A home-screen launcher opens a part of the app: [OPEN_FOOTBALL] goes to the Football tab,
-         * with [EXTRA_MATCH_ID] (FotMob id) and [EXTRA_MATCH_ACTION] `watch` (Watch automatically)
+         * with [EXTRA_MATCH_ID] (the football page's match id) and [EXTRA_MATCH_ACTION] `watch` (Watch automatically)
          * or `highlights` ([EXTRA_HIGHLIGHTS_ID] = YouTube id) to act on one match.
          */
         const val EXTRA_OPEN = "opentv.open"

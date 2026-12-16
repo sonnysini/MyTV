@@ -14,8 +14,8 @@ android {
         applicationId = "app.opentv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 173
-        versionName = "0.75.6"
+        versionCode = 174
+        versionName = "0.76.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

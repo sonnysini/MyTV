@@ -180,6 +180,7 @@ object ServiceLocator {
             app.opentv.data.repo.FootballRepository(
                 httpClient, database.programmes(), database.channels(), youTubeStreams,
                 java.io.File(appContext.filesDir, "football"),
+                dataUrl = { settings.footballDataUrl.value },
             )
         }
 
