@@ -143,6 +143,8 @@ class FootballRepository(
 
     private val file = File(dir, "football.json")
     private val lock = Mutex()
+    /** Held while the season is downloaded: callers at the same time wait for that one. */
+    private val fetching = Mutex()
     private var disk: Disk? = null
 
     private fun disk(): Disk = disk ?: runCatching { json.decodeFromString<Disk>(file.readText()) }
@@ -253,15 +255,18 @@ class FootballRepository(
     private suspend fun days(dates: List<LocalDate>, network: Boolean = true): List<List<Match>> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val kept = lock.withLock { disk().days }
-        val stale = if (!network) emptyList()
-        else dates.filter { d -> kept[d.toString()]?.let { !isFresh(d, it, now) } ?: true }
-        val season = if (stale.isEmpty()) null else season()
-        if (stale.isNotEmpty()) {
-            Log.i(TAG, "server: ${if (season == null) "unreachable" else "${season.size} days"} in ${System.currentTimeMillis() - now} ms")
-        }
-        val days = lock.withLock {
-            val d = disk()
-            if (season != null) {
+        fun staleIn(days: Map<String, Day>) = if (!network) emptyList()
+        else dates.filter { d -> days[d.toString()]?.let { !isFresh(d, it, now) } ?: true }
+        // One download at a time, saved before the next caller looks: it finds the days read.
+        var stale = staleIn(kept)
+        var read: Map<LocalDate, List<Match>>? = null
+        if (stale.isNotEmpty()) fetching.withLock {
+            stale = staleIn(lock.withLock { disk().days })
+            if (stale.isEmpty()) return@withLock
+            val season = season()
+            read = season
+            if (season != null) lock.withLock {
+                val d = disk()
                 val today = LocalDate.now(zone)
                 val oldest = today.minusDays(KEEP_DAYS)
                 // Every day of the window was just read: one without games is empty, not unknown.
@@ -272,8 +277,11 @@ class FootballRepository(
                     .flatMapTo(HashSet()) { listOf(it.home.id, it.away.id) }
                 save(d.copy(days = (d.days + fetched).filterKeys { it >= oldest.toString() }, italian = d.italian + italian))
             }
-            disk().days
         }
+        if (stale.isNotEmpty()) {
+            Log.i(TAG, "server: ${read?.let { "${it.size} days" } ?: "unreachable"} in ${System.currentTimeMillis() - now} ms")
+        }
+        val days = lock.withLock { disk().days }
         // Server down: the copy on disk, however old, beats an empty page.
         dates.map { days[it.toString()]?.matches.orEmpty() }
     }
