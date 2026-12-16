@@ -141,8 +141,12 @@ class OpenTvApp : Application(), ImageLoaderFactory {
             appScope.launch { runCatching { LogoPack.refresh(graph.settings, graph.httpClient) } }
         }
 
-        // Team channels wear their crests: the teams of the Serie A calendar last read.
-        appScope.launch { runCatching { graph.settings.setCrests(graph.footballRepository.crests()) } }
+        // Team channels wear their crests: the teams of the Serie A calendar last read. Then the
+        // calendar itself, read ahead: the Football page opens on fresh games, not on a download.
+        appScope.launch {
+            runCatching { graph.settings.setCrests(graph.footballRepository.crests()) }
+            runCatching { graph.footballRepository.today() }
+        }
 
         // Free, server-less "cloud" sync through the user's own NAS, if they've opted in. Writes
         // this device's bundle to the shared folder and merges in every other device's — favourites,

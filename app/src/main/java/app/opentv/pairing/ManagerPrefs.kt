@@ -266,6 +266,9 @@ internal class ManagerPrefs(private val context: Context, private val settings: 
             else teams().getOrNull(r.index - 1)?.let { settings.setFavoriteTeam(FavoriteTeam(it.id, it.name)) }
             null
         }
+        b.add(Row("footballData", "text", t(R.string.football_data_title), t(R.string.football_data_desc), value = settings.footballDataUrl.value)) { r ->
+            settings.setFootballDataUrl(r.text.orEmpty()); null
+        }
         b.add(Row("scanServer", "text", t(R.string.scan_server_title), t(R.string.scan_server_desc), value = settings.scanServerUrl.value)) { r ->
             settings.setScanServerUrl(r.text.orEmpty()); null
         }

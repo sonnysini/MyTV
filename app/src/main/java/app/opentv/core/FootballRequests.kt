@@ -19,7 +19,7 @@ object FootballRequests {
 
     data class Request(
         val action: Action,
-        /** FotMob match id; 0 to just open the tab. */
+        /** The match id (see FootballRepository.matchId); 0 to just open the tab. */
         val matchId: Long = 0L,
         /** YouTube id of the highlights, when the caller already knows it. */
         val highlightsId: String? = null,

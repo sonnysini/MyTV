@@ -34,7 +34,7 @@ enum class LogoSource { PROVIDER, PROVIDER_THEN_EXTERNAL, EXTERNAL_THEN_PROVIDER
  * team's logo even when the list has no bare `Milan` channel to fold it into.
  *
  * [custom] rides along: logos picked by hand for single channels, group key → URL. So do
- * [crests]: the Serie A teams' crests off FotMob (team key → URL), ahead of the pack's on the
+ * [crests]: the Serie A teams' crests off the football data server (team key → URL), ahead of the pack's on the
  * team channels ("Milan", "DAZN SERIE A 3 MILAN").
  */
 class LogoPack(

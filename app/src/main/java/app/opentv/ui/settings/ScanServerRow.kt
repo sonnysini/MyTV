@@ -40,13 +40,25 @@ import app.opentv.core.AppSettings
 @Composable
 internal fun ScanServerRow(settings: AppSettings) {
     val saved by settings.scanServerUrl.collectAsStateWithLifecycle()
+    AddressRow(R.string.scan_server_title, R.string.scan_server_desc, R.string.scan_server_url, saved, settings::setScanServerUrl)
+}
+
+/** Settings › Playback › Football data server: the address (key included) and a Save button. */
+@Composable
+internal fun FootballDataRow(settings: AppSettings) {
+    val saved by settings.footballDataUrl.collectAsStateWithLifecycle()
+    AddressRow(R.string.football_data_title, R.string.football_data_desc, R.string.football_data_url, saved, settings::setFootballDataUrl)
+}
+
+@Composable
+private fun AddressRow(title: Int, desc: Int, label: Int, saved: String, onSave: (String) -> Unit) {
     val focusManager = LocalFocusManager.current
     var url by remember(saved) { mutableStateOf(saved) }
     Card {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(stringResource(R.string.scan_server_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             Text(
-                stringResource(R.string.scan_server_desc),
+                stringResource(desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -55,14 +67,14 @@ internal fun ScanServerRow(settings: AppSettings) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.scan_server_url)) },
+                    label = { Text(stringResource(label)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.moveFocus(FocusDirection.Right) }),
                     modifier = Modifier.weight(1f).dpadLeavesField(focusManager),
                 )
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = { settings.setScanServerUrl(url) }) {
+                Button(onClick = { onSave(url) }) {
                     Text(stringResource(if (url.trim() == saved && saved.isNotEmpty()) R.string.scan_server_saved else R.string.scan_server_save))
                 }
             }

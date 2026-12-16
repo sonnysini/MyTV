@@ -24,14 +24,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -39,15 +38,15 @@ import java.text.Normalizer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * The football home: Serie A and the three European cups (Champions, Europa, Conference League) —
  * today's games, the next fixtures, and for each match the channels of the user's own lists that
  * carry it.
  *
- * - Fixtures, scores and the live minute come from FotMob's public match list (the same feed the
- *   website uses; no key).
+ * - Fixtures and scores come from a football data server set in the settings ([dataUrl]:
+ *   `https://host/?key=…`, the key sent as `X-Api-Key`): the whole season of Serie A and the three
+ *   cups in a handful of requests, today's Serie A with the live minute, crests by team.
  * - Channels are not looked up anywhere online: the guide already on disk says "Udinese - Milan"
  *   on Zona DAZN, so a match is the programme naming both teams around kick-off. Replays sit at
  *   other hours and so never match.
@@ -66,14 +65,22 @@ class FootballRepository(
     private val channelDao: ChannelDao,
     private val youTube: YouTubeStreams,
     private val dir: File,
+    /** The football data server's address, key included; blank = none set. */
+    private val dataUrl: () -> String = { "" },
     private val json: Json = Json { ignoreUnknownKeys = true; isLenient = true },
 ) {
+    /**
+     * A team: [id] is ESPN's (the same in every competition, and its crest), or one made from the
+     * name ([NO_CREST] and up) for a team ESPN doesn't know. A negative id is a league's: the
+     * Serie A logo on [Match.goals], a row's competition.
+     */
     @Serializable
     data class Team(val id: Long, val name: String) {
-        /** A negative id is a league's: the Serie A logo on [Match.goals], a row's competition. */
-        val crestUrl: String get() =
-            if (id < 0) "https://images.fotmob.com/image_resources/logo/leaguelogo/${-id}.png"
-            else "https://images.fotmob.com/image_resources/logo/teamlogo/$id.png"
+        val crestUrl: String get() = when {
+            id < 0 -> "https://images.fotmob.com/image_resources/logo/leaguelogo/${-id}.png"
+            id >= NO_CREST -> ""
+            else -> "https://a.espncdn.com/i/teamlogos/soccer/500/$id.png"
+        }
     }
 
     @Serializable
@@ -90,14 +97,14 @@ class FootballRepository(
         val phase: Phase,
         /** "54'", "HT"… while live; null otherwise. */
         val minute: String?,
-        /** The matchday ("8"), when FotMob says. */
+        /** The matchday ("8"), or a cup's round ("Ottavi") when it has no number. */
         val round: String?,
         /**
          * Not a game: the goal channel ("Diretta Gol Serie A") through games played together,
          * shown and watched like one of them. See [goalShow].
          */
         val goals: Boolean = false,
-        /** FotMob's competition: [SERIE_A], [CHAMPIONS], [EUROPA], [CONFERENCE]. */
+        /** The competition: [SERIE_A], [CHAMPIONS], [EUROPA], [CONFERENCE]. */
         val league: Int = SERIE_A,
     )
 
@@ -126,6 +133,9 @@ class FootballRepository(
         val highlights: Map<Long, String> = emptyMap(),
         /** Every team seen in a Serie A game: who's Italian in a cup. Kept across seasons. */
         val italian: Set<Long> = emptySet(),
+        /** The server's teams: name → ESPN id, read again once a week ([teamsFetched]). */
+        val teams: Map<String, Long> = emptyMap(),
+        val teamsFetched: Long = 0,
     )
 
     @Serializable
@@ -150,8 +160,11 @@ class FootballRepository(
         }.onFailure { Log.w(TAG, "save", it) }
     }
 
-    /** Today's matches, kick-off order. Empty when FotMob can't be reached and nothing is on disk. */
-    suspend fun today(): List<Match> = days(listOf(LocalDate.now(zone))).first()
+    /**
+     * Today's matches, kick-off order. Empty when the server can't be reached and nothing is on
+     * disk. [network] false: what's on disk only, however old (the page's first paint).
+     */
+    suspend fun today(network: Boolean = true): List<Match> = days(listOf(LocalDate.now(zone)), network).first()
 
     /**
      * The fixtures after today, read a week at a time until every competition's next game is
@@ -159,13 +172,13 @@ class FootballRepository(
      * break or between cup matchdays the next games are weeks away. [nextMatchdays] keeps one
      * matchday each.
      */
-    suspend fun upcoming(limit: Int = Int.MAX_VALUE): List<Match> {
+    suspend fun upcoming(limit: Int = Int.MAX_VALUE, network: Boolean = true): List<Match> {
         val today = LocalDate.now(zone)
         val out = ArrayList<Match>()
         var read = 0L
         while (read < AHEAD_DAYS) {
             val until = minOf(read + WEEK, AHEAD_DAYS)
-            out += days((read + 1..until).map { today.plusDays(it) }).flatten()
+            out += days((read + 1..until).map { today.plusDays(it) }, network).flatten()
             read = until
             // Each competition's first game this far, with its matchday's days after it read too.
             val horizon = today.plusDays(read - MATCHDAY_DAYS)
@@ -203,6 +216,7 @@ class FootballRepository(
     suspend fun crests(): Map<String, String> = withContext(Dispatchers.IO) { lock.withLock {
         disk().days.values.flatMap { it.matches }.filter { it.league == SERIE_A && !it.goals }
             .flatMap { listOf(it.home, it.away) }.distinctBy { it.id }
+            .filter { it.crestUrl.isNotEmpty() }
             .flatMap { t ->
                 (listOf(ChannelNameNormalizer.groupKeyOf(t.name)) + teamKeys(t.name).filter { it.length >= 3 })
                     .filter { it.isNotEmpty() }.map { it to t.crestUrl }
@@ -214,11 +228,11 @@ class FootballRepository(
      * The finished Serie A matches of the latest matchday played before today, latest first: a row
      * to watch highlights from on days without games.
      */
-    suspend fun lastRound(): List<Match> {
+    suspend fun lastRound(network: Boolean = true): List<Match> {
         val today = LocalDate.now(zone)
         val out = ArrayList<Match>()
         var round: String? = null
-        for (day in days((1..10).map { today.minusDays(it.toLong()) })) {
+        for (day in days((1..10).map { today.minusDays(it.toLong()) }, network)) {
             val played = day.filter { it.phase == Phase.FINISHED && it.league == SERIE_A }
             if (played.isEmpty()) continue
             if (round == null) round = played.last().round
@@ -231,26 +245,36 @@ class FootballRepository(
         return out.sortedByDescending { it.kickoffUtcMillis }
     }
 
-    /** The matches of each of [dates], from disk when still good, else FotMob (all at once). */
-    private suspend fun days(dates: List<LocalDate>): List<List<Match>> = withContext(Dispatchers.IO) {
+    /**
+     * The matches of each of [dates], from disk when still good, else from the server: the whole
+     * window ([KEEP_DAYS] back, [AHEAD_DAYS] ahead) at once, so the next pages are on disk already.
+     * [network] false: disk only.
+     */
+    private suspend fun days(dates: List<LocalDate>, network: Boolean = true): List<List<Match>> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val kept = lock.withLock { disk().days }
-        val stale = dates.filter { d -> kept[d.toString()]?.let { !isFresh(d, it, now) } ?: true }
-        val fetched = coroutineScope {
-            stale.map { d -> async { d to fixtures(d) } }.awaitAll()
-        }.mapNotNull { (d, m) -> m?.let { d.toString() to Day(now, it) } }.toMap()
-        if (stale.isNotEmpty()) Log.i(TAG, "FotMob: ${stale.size} days in ${System.currentTimeMillis() - now} ms")
+        val stale = if (!network) emptyList()
+        else dates.filter { d -> kept[d.toString()]?.let { !isFresh(d, it, now) } ?: true }
+        val season = if (stale.isEmpty()) null else season()
+        if (stale.isNotEmpty()) {
+            Log.i(TAG, "server: ${if (season == null) "unreachable" else "${season.size} days"} in ${System.currentTimeMillis() - now} ms")
+        }
         val days = lock.withLock {
             val d = disk()
-            if (fetched.isNotEmpty()) {
-                val oldest = LocalDate.now(zone).minusDays(KEEP_DAYS).toString()
-                val italian = fetched.values.flatMap { it.matches }.filter { it.league == SERIE_A }
+            if (season != null) {
+                val today = LocalDate.now(zone)
+                val oldest = today.minusDays(KEEP_DAYS)
+                // Every day of the window was just read: one without games is empty, not unknown.
+                val fetched = generateSequence(oldest) { it.plusDays(1) }
+                    .takeWhile { it <= today.plusDays(AHEAD_DAYS) }
+                    .associate { it.toString() to Day(now, season[it].orEmpty()) }
+                val italian = season.values.flatten().filter { it.league == SERIE_A }
                     .flatMapTo(HashSet()) { listOf(it.home.id, it.away.id) }
-                save(d.copy(days = (d.days + fetched).filterKeys { it >= oldest }, italian = d.italian + italian))
+                save(d.copy(days = (d.days + fetched).filterKeys { it >= oldest.toString() }, italian = d.italian + italian))
             }
             disk().days
         }
-        // FotMob down: the copy on disk, however old, beats an empty page.
+        // Server down: the copy on disk, however old, beats an empty page.
         dates.map { days[it.toString()]?.matches.orEmpty() }
     }
 
@@ -333,6 +357,15 @@ class FootballRepository(
             save(disk().copy(stamp = stamp, channels = (kept + found).filterKeys { it in ids }))
         }
         matches.associate { it.id to (kept[key(it)] ?: found[key(it)].orEmpty()) }
+    }
+
+    /**
+     * The channels found before for [matches], with no guide search: what the page shows the moment
+     * it opens, while [channelsFor] checks them against the guide in use.
+     */
+    suspend fun knownChannels(matches: List<Match>): Map<Long, List<MatchChannel>> = withContext(Dispatchers.IO) {
+        val kept = lock.withLock { disk().channels }
+        matches.associate { it.id to kept["${it.id}@${it.kickoffUtcMillis}#9"].orEmpty() }
     }
 
     /**
@@ -523,59 +556,54 @@ class FootballRepository(
             ?: hits.firstOrNull())?.id
     }
 
-    // ---- FotMob ---------------------------------------------------------------------------------
+    // ---- Football data server ---------------------------------------------------------------
 
-    /** [day]'s matches of the [LEAGUES]; null when FotMob couldn't be read. */
-    private fun fixtures(day: LocalDate): List<Match>? {
-        val url = "https://www.fotmob.com/api/data/matches?date=${day.format(DateTimeFormatter.BASIC_ISO_DATE)}"
-        val body = fotmob(url) ?: return null
-        return runCatching {
-            json.parseToJsonElement(body).jsonObject["leagues"]?.jsonArray.orEmpty()
-                .map { it.jsonObject }
-                .mapNotNull { l -> l["primaryId"]?.jsonPrimitive?.intOrNull?.takeIf { it in LEAGUES }?.let { it to l } }
-                // A cup's day can come as more than one entry (league phase, a play-off).
-                .flatMap { (league, l) -> l["matches"]?.jsonArray.orEmpty().mapNotNull { parseMatch(it.jsonObject, league) } }
-                .distinctBy { it.id }
-                .sortedBy { it.kickoffUtcMillis }
-        }.getOrElse { Log.w(TAG, "fixtures $day", it); null }
+    /** The server's address without the key, and the key; null when none is set. */
+    private fun server(): Pair<String, String>? {
+        val url = dataUrl().trim().ifEmpty { return null }.toHttpUrlOrNull() ?: return null
+        val key = url.queryParameter("key").orEmpty()
+        return url.newBuilder().query(null).build().toString().trimEnd('/') to key
     }
 
-    private fun parseMatch(m: JsonObject, league: Int): Match? {
-        val id = m["id"]?.jsonPrimitive?.longOrNull ?: return null
-        val home = team(m["home"]?.jsonObject) ?: return null
-        val away = team(m["away"]?.jsonObject) ?: return null
-        val status = m["status"]?.jsonObject ?: return null
-        val kickoff = status["utcTime"]?.jsonPrimitive?.contentOrNull
-            ?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return null
-        fun flag(key: String) = status[key]?.jsonPrimitive?.booleanOrNull == true
-        val phase = when {
-            flag("cancelled") -> Phase.OFF
-            flag("finished") -> Phase.FINISHED
-            flag("started") -> Phase.LIVE
-            else -> Phase.SCHEDULED
-        }
-        val minute = status["liveTime"]?.jsonObject?.get("short")?.jsonPrimitive?.contentOrNull
-            ?.filterNot { it == '‎' || it == '‏' }?.replace('’', '\'')?.trim()?.ifEmpty { null }
-        val started = phase == Phase.LIVE || phase == Phase.FINISHED
-        return Match(
-            id = id,
-            kickoffUtcMillis = kickoff,
-            home = home,
-            away = away,
-            homeScore = if (started) m["home"]?.jsonObject?.get("score")?.jsonPrimitive?.intOrNull else null,
-            awayScore = if (started) m["away"]?.jsonObject?.get("score")?.jsonPrimitive?.intOrNull else null,
-            phase = phase,
-            minute = if (phase == Phase.LIVE) minute else null,
-            round = m["tournamentStage"]?.jsonPrimitive?.contentOrNull,
-            league = league,
-        )
+    /** One page off the server; null when none is set or it doesn't answer. */
+    private fun serverGet(path: String): String? {
+        val (base, key) = server() ?: return null
+        val (code, body) = call("$base$path", if (key.isEmpty()) emptyMap() else mapOf("X-Api-Key" to key))
+        if (body == null) Log.w(TAG, "GET $path: HTTP $code")
+        return body
     }
 
-    private fun team(o: JsonObject?): Team? {
-        o ?: return null
-        val id = o["id"]?.jsonPrimitive?.longOrNull ?: return null
-        val name = o["name"]?.jsonPrimitive?.contentOrNull ?: return null
-        return Team(id, name)
+    /**
+     * The season the server has, by day: Serie A (today's with the live minute) and the three cups,
+     * read together. Null when Serie A can't be read: what's on disk stays.
+     */
+    private suspend fun season(): Map<LocalDate, List<Match>>? = coroutineScope {
+        val calendar = async { serverGet("/calendario?completo=1") }
+        val cups = CUPS.map { (league, path) -> async { league to serverGet("/coppe/$path") } }
+        val live = async { serverGet("/seriea") }
+        val ids = teamIds()
+        fun team(name: String) = Team(ids[name] ?: madeUpId(name), name)
+        val serieA = calendar.await()?.let { runCatching { parseGames(json, it, SERIE_A, ::team) }.getOrNull() }
+            ?: return@coroutineScope null
+        val onNow = live.await()?.let { runCatching { parseLive(json, it) }.getOrNull() }.orEmpty()
+        val games = serieA.map { m -> onNow[m.id]?.let { m.with(it) } ?: m } +
+            cups.awaitAll().flatMap { (league, body) ->
+                body?.let { runCatching { parseGames(json, it, league, ::team) }.getOrNull() }.orEmpty()
+            }
+        games.distinctBy { it.id }
+            .sortedBy { it.kickoffUtcMillis }
+            .groupBy { Instant.ofEpochMilli(it.kickoffUtcMillis).atZone(zone).toLocalDate() }
+    }
+
+    /** The teams' ESPN ids by name: off disk, from the server once a week (crests rarely change). */
+    private suspend fun teamIds(): Map<String, Long> {
+        val now = System.currentTimeMillis()
+        val kept = lock.withLock { disk() }
+        if (kept.teams.isNotEmpty() && now - kept.teamsFetched < TEAMS_TTL_MILLIS) return kept.teams
+        val read = serverGet("/squadre")?.let { runCatching { parseTeams(json, it) }.getOrNull() }
+        if (read.isNullOrEmpty()) return kept.teams
+        lock.withLock { save(disk().copy(teams = read, teamsFetched = now)) }
+        return read
     }
 
     // ---- YouTube --------------------------------------------------------------------------------
@@ -615,21 +643,10 @@ class FootballRepository(
     private fun call(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String?> = runCatching {
         val req = Request.Builder().url(url)
             .header("User-Agent", BROWSER)
-            .header("Referer", "https://www.fotmob.com/")
             .apply { headers.forEach { (k, v) -> header(k, v) } }
             .build()
         http.newCall(req).execute().use { r -> r.code to (if (r.isSuccessful) r.body?.string() else null) }
     }.getOrElse { Log.w(TAG, "GET $url", it); 0 to null }
-
-    private val signature = FotMobSignature { get(it) }
-
-    /** A FotMob API page, signed; on a 401 the keys are read again from the site, one more try. */
-    private fun fotmob(url: String): String? {
-        val (code, body) = call(url, mapOf("x-mas" to signature.header(url)))
-        if (code != 401) return body
-        signature.invalidate()
-        return call(url, mapOf("x-mas" to signature.header(url))).second
-    }
 
     /** What a guide or video title calls a team: "Hellas Verona" → "verona". */
     private fun keyword(name: String): String =
@@ -686,7 +703,7 @@ class FootballRepository(
             "the", "of", "de", "del", "st", "fk", "nk", "sk", "rb", "cp", "sv", "vfb", "vfl", "bk", "if", "cd", "ud", "sd",
         )
 
-        /** FotMob's English or local name → what Italian guides write: "FC Barcellona", "RB Lipsia". */
+        /** A team's English or local name → what Italian guides write: "FC Barcellona", "RB Lipsia". */
         private val ITALIAN_NAMES = mapOf(
             "barcelona" to listOf("barcellona"),
             "munchen" to listOf("monaco"), "munich" to listOf("monaco"),
@@ -718,7 +735,7 @@ class FootballRepository(
         )
 
         /**
-         * [upcoming] down to one matchday per competition (FotMob's round): the one on now, else
+         * [upcoming] down to one matchday per competition (its round): the one on now, else
          * the next. Next week's games wait until this week's are over; a rescheduled game is never
          * played inside another matchday, so the first game still to play decides. A competition
          * without rounds keeps the games within [MATCHDAY_DAYS] of its first one.
@@ -792,6 +809,7 @@ class FootballRepository(
             }
         }
 
+        /** The competitions, by FotMob's ids (their logos are FotMob's still). */
         const val SERIE_A = 55
         const val CHAMPIONS = 42
         private val DIGITS = Regex("\\d+")
@@ -800,10 +818,113 @@ class FootballRepository(
         /** The competitions shown, in the order rows starting together come in. */
         val LEAGUES = listOf(CHAMPIONS, EUROPA, CONFERENCE, SERIE_A)
 
+        /** The cups and their page on the server. */
+        private val CUPS = listOf(CHAMPIONS to "champions", EUROPA to "europa", CONFERENCE to "conference")
+        /** Ids from here up are made from a name ([madeUpId]): no ESPN crest for them. */
+        const val NO_CREST = 1L shl 40
+        private const val TEAMS_TTL_MILLIS = 7 * 24 * 60 * 60_000L
+
+        /** A live game's state as the server's today page has it. */
+        internal data class Live(val phase: Phase, val minute: String?, val homeScore: Int?, val awayScore: Int?)
+
+        private fun Match.with(l: Live) = copy(
+            phase = l.phase,
+            minute = if (l.phase == Phase.LIVE) l.minute else null,
+            homeScore = if (l.phase == Phase.LIVE || l.phase == Phase.FINISHED) l.homeScore ?: homeScore else null,
+            awayScore = if (l.phase == Phase.LIVE || l.phase == Phase.FINISHED) l.awayScore ?: awayScore else null,
+        )
+
+        /**
+         * A game's id out of the server's (Flashscore's, "8Mn7Y8Zh"): read as a base-62 number, so
+         * it stays the same and never meets another's; a hash past ten characters.
+         */
+        internal fun matchId(mid: String): Long {
+            if (mid.length > 10) return mid.hashCode().toLong() and 0x7fffffffL
+            return mid.fold(0L) { n, c ->
+                n * 62 + when (c) {
+                    in '0'..'9' -> c - '0'
+                    in 'A'..'Z' -> c - 'A' + 10
+                    in 'a'..'z' -> c - 'a' + 36
+                    else -> 0
+                }
+            }
+        }
+
+        /** An id for a team ESPN doesn't know: the same for the same name, above any ESPN id. */
+        internal fun madeUpId(name: String): Long = NO_CREST + (fold(name).lowercase().hashCode().toLong() and 0x7fffffffL)
+
+        /**
+         * The games of a server page (`/calendario`, `/coppe/…`): `{"partite": [{fs_mid, kickoff_ts,
+         * casa, trasferta, stato, gol_casa, gol_trasferta, giornata, turno}]}`.
+         */
+        internal fun parseGames(json: Json, body: String, league: Int, team: (String) -> Team): List<Match> =
+            json.parseToJsonElement(body).jsonObject["partite"]?.jsonArray.orEmpty().mapNotNull { e ->
+                val o = e.jsonObject
+                fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                fun int(k: String) = o[k]?.jsonPrimitive?.intOrNull
+                val mid = str("fs_mid") ?: return@mapNotNull null
+                val kickoff = o["kickoff_ts"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+                val home = str("casa") ?: return@mapNotNull null
+                val away = str("trasferta") ?: return@mapNotNull null
+                val phase = when (str("stato")) {
+                    "programmata" -> Phase.SCHEDULED
+                    "live" -> Phase.LIVE
+                    "finita" -> Phase.FINISHED
+                    else -> Phase.OFF
+                }
+                val started = phase == Phase.LIVE || phase == Phase.FINISHED
+                Match(
+                    id = matchId(mid),
+                    kickoffUtcMillis = kickoff * 1000,
+                    home = team(home),
+                    away = team(away),
+                    homeScore = if (started) int("gol_casa") else null,
+                    awayScore = if (started) int("gol_trasferta") else null,
+                    phase = phase,
+                    minute = null,
+                    round = int("giornata")?.toString() ?: str("turno"),
+                    league = league,
+                )
+            }
+
+        /**
+         * Today's Serie A off `/seriea`, by game id: `{"matches": [{fs_mid, phase, minute,
+         * added_time, score_home, score_away}]}`, minute "67'", "HT", or "90'" with 4 added.
+         */
+        internal fun parseLive(json: Json, body: String): Map<Long, Live> =
+            json.parseToJsonElement(body).jsonObject["matches"]?.jsonArray.orEmpty().mapNotNull { e ->
+                val o = e.jsonObject
+                fun str(k: String) = o[k]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                val mid = str("fs_mid") ?: return@mapNotNull null
+                val phase = when (str("phase")) {
+                    "scheduled" -> Phase.SCHEDULED
+                    "live" -> Phase.LIVE
+                    "finished" -> Phase.FINISHED
+                    "cancelled" -> Phase.OFF
+                    else -> return@mapNotNull null
+                }
+                val added = o["added_time"]?.jsonPrimitive?.intOrNull
+                val minute = str("minute")?.let { if (added != null && added > 0) "${it.trimEnd('\'')}+$added'" else it }
+                matchId(mid) to Live(
+                    phase, minute,
+                    o["score_home"]?.jsonPrimitive?.intOrNull, o["score_away"]?.jsonPrimitive?.intOrNull,
+                )
+            }.toMap()
+
+        /** `/squadre`: `{"squadre": [{nome, espn_id}]}` → name → ESPN id. */
+        internal fun parseTeams(json: Json, body: String): Map<String, Long> =
+            json.parseToJsonElement(body).jsonObject["squadre"]?.jsonArray.orEmpty().mapNotNull { e ->
+                val o = e.jsonObject
+                val name = o["nome"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                val id = o["espn_id"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
+                name to id
+            }.toMap()
+
         private const val TAG = "Football"
         private const val BROWSER =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-        private const val DISK_VERSION = 2
+        /** 3: the data server's ids (ESPN's teams, Flashscore's games) instead of FotMob's. */
+        private const val DISK_VERSION = 3
         private const val SERIE_A_CHANNEL = "UCBJeMCIeLQos7wacox4hmLQ"
         private const val MINUTE = 60_000L
         private const val LIVE_TTL_MILLIS = 50_000L

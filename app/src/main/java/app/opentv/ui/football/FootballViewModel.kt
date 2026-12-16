@@ -62,7 +62,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
         val heroes: List<Item> = emptyList(),
         /** A row per competition, the one playing next first. */
         val rows: List<LeagueRow> = emptyList(),
-        /** FotMob unreachable and nothing to show. */
+        /** The data server unreachable (or not set) and nothing to show. */
         val failed: Boolean = false,
     ) {
         /** Every game on the page, once. */
@@ -557,7 +557,27 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
     /** The channels each match's [feeds] were found from: unchanged, they aren't looked up again. */
     private var feedsFrom: Map<Long, List<MatchChannel>> = emptyMap()
 
+    /**
+     * The page the moment it opens: the games, channels and highlights on disk, however old, with
+     * no server or guide search. [load] goes on to bring them up to date.
+     */
+    private suspend fun showKept() {
+        val now = System.currentTimeMillis()
+        val today = repo.today(network = false).map { byClock(it, now) }
+        val upcoming = FootballRepository.nextMatchdays(today, repo.upcoming(network = false))
+        if (today.isEmpty() && upcoming.isEmpty()) return
+        val goals = FootballRepository.goalShows(today)
+        val channels = repo.knownChannels(today + upcoming + goals)
+        page = pageOf(today, upcoming, goals, channels, repo.italianTeams())
+        val todayIds = today.mapTo(HashSet()) { it.id }
+        round = repo.lastRound(network = false).filter { it.id !in todayIds }
+            .map { Item(it, highlights = repo.knownHighlights(it)) }
+        publish()
+        android.util.Log.i(TAG, "first paint from disk in ${System.currentTimeMillis() - now} ms")
+    }
+
     private suspend fun load() {
+        if (_ui.value.loading) runCatching { showKept() }.onFailure { android.util.Log.w(TAG, "showKept", it) }
         val now = System.currentTimeMillis()
         val today = repo.today().map { byClock(it, now) }
         val upcoming = FootballRepository.nextMatchdays(today, repo.upcoming())
@@ -565,32 +585,14 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
             _ui.value = _ui.value.copy(loading = false, failed = _ui.value.hero == null && _ui.value.rows.isEmpty())
             return
         }
-        val italian = repo.italianTeams()
         graph.settings.setCrests(repo.crests())
-        fun italianIn(m: Match) = m.home.id in italian || m.away.id in italian
-        // A cup's goal show matters when an Italian team is among its games.
-        fun relevant(m: Match) = m.league == FootballRepository.SERIE_A || italianIn(m) ||
-            m.goals && today.any { g -> !g.goals && g.kickoffUtcMillis == m.kickoffUtcMillis && sameShow(g.league, m.league) && italianIn(g) }
         val goals = FootballRepository.goalShows(today)
         val channels = repo.channelsFor(
             today.filter { it.phase != Phase.OFF && !(it.phase == Phase.FINISHED && it.league != FootballRepository.SERIE_A) } +
                 upcoming + goals,
         )
-        // Highlights already found only: looking up new ones waits until the page is up.
-        // The goal show last, like a game kicking off after the others; only with a channel.
-        // A cup game over has nothing left to offer: no score shown, no highlights.
-        val items = (today + goals.filter { channels[it.id].orEmpty().isNotEmpty() })
-            .filter { it.phase != Phase.FINISHED || it.league == FootballRepository.SERIE_A }
-            .map { m ->
-                when (m.phase) {
-                    // Its channels too: until the highlights are out, OK plays the post-match show.
-                    Phase.FINISHED -> Item(m, channels = channels[m.id].orEmpty(), highlights = repo.knownHighlights(m))
-                    Phase.OFF -> Item(m, relevant = relevant(m))
-                    else -> Item(m, channels = channels[m.id].orEmpty(), relevant = relevant(m))
-                }
-            }
-        val next = upcoming.map { Item(it, channels = channels[it.id].orEmpty(), relevant = relevant(it)) }
-        page = items + next
+        page = pageOf(today, upcoming, goals, channels, repo.italianTeams())
+        val items = page.filter { p -> today.any { it.id == p.match.id } }
         publish()
         // The big card's feeds before first paint (its source list); the rest's right after:
         // looking them up is a query per channel, a second or so for a whole matchday.
@@ -623,6 +625,34 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
         round = repo.lastRound().filter { it.id !in todayIds }.map { finished(it) }
         publish()
         loadedAt = System.currentTimeMillis()
+    }
+
+    /** The open games and today's finished ones, as [page] holds them. */
+    private suspend fun pageOf(
+        today: List<Match>,
+        upcoming: List<Match>,
+        goals: List<Match>,
+        channels: Map<Long, List<MatchChannel>>,
+        italian: Set<Long>,
+    ): List<Item> {
+        fun italianIn(m: Match) = m.home.id in italian || m.away.id in italian
+        // A cup's goal show matters when an Italian team is among its games.
+        fun relevant(m: Match) = m.league == FootballRepository.SERIE_A || italianIn(m) ||
+            m.goals && today.any { g -> !g.goals && g.kickoffUtcMillis == m.kickoffUtcMillis && sameShow(g.league, m.league) && italianIn(g) }
+        // Highlights already found only: looking up new ones waits until the page is up.
+        // The goal show last, like a game kicking off after the others; only with a channel.
+        // A cup game over has nothing left to offer: no score shown, no highlights.
+        val items = (today + goals.filter { channels[it.id].orEmpty().isNotEmpty() })
+            .filter { it.phase != Phase.FINISHED || it.league == FootballRepository.SERIE_A }
+            .map { m ->
+                when (m.phase) {
+                    // Its channels too: until the highlights are out, OK plays the post-match show.
+                    Phase.FINISHED -> Item(m, channels = channels[m.id].orEmpty(), highlights = repo.knownHighlights(m))
+                    Phase.OFF -> Item(m, relevant = relevant(m))
+                    else -> Item(m, channels = channels[m.id].orEmpty(), relevant = relevant(m))
+                }
+            }
+        return items + upcoming.map { Item(it, channels = channels[it.id].orEmpty(), relevant = relevant(it)) }
     }
 
     /** [item]'s feeds: the ones found before while its channels are the same, else looked up. */
@@ -721,7 +751,7 @@ class FootballViewModel(app: Application) : AndroidViewModel(app) {
 
         /**
          * [m] as the clock has it at [now]: live from kick-off until [gameLength] after, then over
-         * (unless FotMob already says over or put off). No minute: nothing reads it again mid-game.
+         * (unless the server already says over or put off). No minute: nothing reads it again mid-game.
          */
         fun byClock(m: Match, now: Long): Match {
             if (m.phase == Phase.OFF || m.phase == Phase.FINISHED) return m

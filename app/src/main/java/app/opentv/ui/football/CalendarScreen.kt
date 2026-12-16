@@ -93,10 +93,19 @@ internal fun FootballCalendar(onOpen: (Match) -> Unit, onClose: () -> Unit) {
     val settings = remember { AppSettings.get(context) }
     val team by settings.favoriteTeam.collectAsStateWithLifecycle()
     BackHandler(onBack = onClose)
-    // null while loading; empty list = nothing (or FotMob unreachable with nothing on disk).
+    // null while loading; empty list = nothing (or the data server unreachable with nothing on disk).
     val games by produceState<List<Match>?>(null) { value = runCatching { repo.calendar() }.getOrElse { emptyList() } }
     val teams by produceState(emptyList<FootballRepository.Team>()) { value = runCatching { repo.serieATeams() }.getOrElse { emptyList() } }
     var tab by rememberSaveable { mutableStateOf(if (team != null) TAB_TEAM else TAB_ALL) }
+    // A team picked before the data server (FotMob's id): the same team by name, its id now.
+    LaunchedEffect(teams, team) {
+        val t = team ?: return@LaunchedEffect
+        if (teams.isEmpty() || teams.any { it.id == t.id }) return@LaunchedEffect
+        val name = t.name.lowercase()
+        val same = teams.firstOrNull { it.name.lowercase() == name }
+            ?: teams.firstOrNull { name.contains(it.name.lowercase()) || it.name.lowercase().contains(name) }
+        same?.let { settings.setFavoriteTeam(FavoriteTeam(it.id, it.name)) }
+    }
     val tabsFocus = remember { FocusRequester() }
     val listFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { tabsFocus.requestFocus() } }
