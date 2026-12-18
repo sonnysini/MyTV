@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.76.1 — 18 December 2026
+
+- **Today's games are read again every five minutes.** A game missing from the copy on disk
+  (the server had left it out while it was being played) no longer stays missing until the next
+  kick-off.
+
 ## 0.76.0 — 16 December 2026
 
 - **Football from a data server of your own.** FotMob now answers apps with a captcha, so

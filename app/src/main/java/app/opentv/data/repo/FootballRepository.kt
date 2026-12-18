@@ -297,6 +297,9 @@ class FootballRepository(
         // A day gone by: final once read after it ended (a game left "scheduled" was put off).
         if (date < LocalDate.now(zone)) return open.isEmpty() || fetchedOn > date
         if (fetchedOn != LocalDate.now(zone)) return false
+        // Today is read again every few minutes anyway: a game the copy doesn't have (one the
+        // server left out for a while) would otherwise stay missing until the next known kick-off.
+        if (date == LocalDate.now(zone) && now - fetched >= TODAY_TTL_MILLIS) return false
         return open.none { m ->
             val k = m.kickoffUtcMillis
             when {
@@ -937,6 +940,7 @@ class FootballRepository(
         private const val MINUTE = 60_000L
         private const val LIVE_TTL_MILLIS = 50_000L
         private const val PRE_MATCH_MILLIS = 60 * MINUTE
+        private const val TODAY_TTL_MILLIS = 5 * MINUTE
         private const val KEEP_DAYS = 14L
         /** How far [upcoming] reads: past an international break and a cup's gap between matchdays. */
         private const val AHEAD_DAYS = 35L
